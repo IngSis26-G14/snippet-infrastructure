@@ -12,7 +12,7 @@ x-spring-common: &spring-common
     AUTH0_ISSUER_URI: ${AUTH0_ISSUER_URI}
     AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
     AUTH0_CLAIMS_NAMESPACE: ${AUTH0_CLAIMS_NAMESPACE}
-    SERVICE_API_KEY: ${SERVICE_API_KEY}
+    SERVICE_API_KEY: ${SERVICE_API_KEY:?Set SERVICE_API_KEY}
     CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
 
 services:
@@ -51,7 +51,14 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
     volumes:
       - redis-data:/data
     ports:
@@ -62,6 +69,8 @@ services:
       retries: 10
 
   # One-shot: creates the consumer group SnippetService reads from (avoids NOGROUP).
+  # Starts at offset 0 so events already in the stream are not skipped.
+  # OK -> created, BUSYGROUP -> already exists, anything else -> fail the stack.
   redis-init:
     image: redis:7-alpine
     depends_on:
@@ -69,9 +78,13 @@ services:
         condition: service_healthy
     entrypoint: ["sh", "-c"]
     command:
-      - >
-        redis-cli -h redis XGROUP CREATE snippet-analysis-stream snippet-analysis-workers $$ MKSTREAM
-        || echo 'consumer group already exists'
+      - |
+        result=$$(redis-cli -h redis XGROUP CREATE snippet-analysis-stream snippet-analysis-workers 0 MKSTREAM 2>&1)
+        case "$$result" in
+          OK) echo "Consumer group created" ;;
+          *BUSYGROUP*) echo "Consumer group already exists" ;;
+          *) echo "Failed to create consumer group: $$result" >&2; exit 1 ;;
+        esac
     restart: "no"
 
   azurite:
@@ -81,7 +94,8 @@ services:
       - azurite-data:/data
 
   asset-service:
-    image: ghcr.io/austral-ingsis/snippet-asset-service:latest
+    # Pinned digest (was :latest) so every environment runs the same build.
+    image: ghcr.io/austral-ingsis/snippet-asset-service@sha256:63c22f29f11b2eb80776a9aa32414ba0a954ba18d9acfeace090cef4021688d9
     restart: unless-stopped
     environment:
       AZURE_HOST: http://azurite
