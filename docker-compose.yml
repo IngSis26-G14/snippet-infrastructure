@@ -1,0 +1,162 @@
+# Full local stack: databases, Redis, asset storage and the three Spring services.
+# Expects the service repositories cloned next to this one:
+#   ../auth-service  ../SnippetService  ../printscript-service
+# Usage: cp .env.example .env  (fill it in)  then  docker compose up --build
+# printscript-service needs GITHUB_ACTOR / GITHUB_TOKEN (read:packages) in the shell to build.
+
+name: snippet-searcher
+
+x-spring-common: &spring-common
+  restart: unless-stopped
+  environment: &auth0-env
+    AUTH0_ISSUER_URI: ${AUTH0_ISSUER_URI}
+    AUTH0_AUDIENCE: ${AUTH0_AUDIENCE}
+    AUTH0_CLAIMS_NAMESPACE: ${AUTH0_CLAIMS_NAMESPACE}
+    SERVICE_API_KEY: ${SERVICE_API_KEY}
+    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+
+services:
+  auth-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: authdb
+      POSTGRES_USER: ${AUTH_DB_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD}
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d authdb"]
+      interval: 5s
+      retries: 10
+
+  snippet-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: snippetdb
+      POSTGRES_USER: ${SNIPPET_DB_USER}
+      POSTGRES_PASSWORD: ${SNIPPET_DB_PASSWORD}
+    volumes:
+      - snippet-db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d snippetdb"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  # One-shot: creates the consumer group SnippetService reads from (avoids NOGROUP).
+  redis-init:
+    image: redis:7-alpine
+    depends_on:
+      redis:
+        condition: service_healthy
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        redis-cli -h redis XGROUP CREATE snippet-analysis-stream snippet-analysis-workers $$ MKSTREAM
+        || echo 'consumer group already exists'
+    restart: "no"
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    restart: unless-stopped
+    volumes:
+      - azurite-data:/data
+
+  asset-service:
+    image: ghcr.io/austral-ingsis/snippet-asset-service:latest
+    restart: unless-stopped
+    environment:
+      AZURE_HOST: http://azurite
+      NEW_RELIC_APP_NAME: asset-service
+      NEW_RELIC_AGENT_ENABLED: "false"
+    depends_on:
+      - azurite
+    ports:
+      - "127.0.0.1:8083:8080"
+
+  printscript-service:
+    build:
+      context: ../printscript-service
+      secrets:
+        - gpr_user
+        - gpr_key
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8084
+      SERVER_ADDRESS: 0.0.0.0
+    ports:
+      - "127.0.0.1:8084:8084"
+
+  auth-service:
+    <<: *spring-common
+    build: ../auth-service
+    environment:
+      <<: *auth0-env
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://auth-db:5432/authdb
+      DB_USERNAME: ${AUTH_DB_USER}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:8081"
+
+  snippet-service:
+    <<: *spring-common
+    build: ../SnippetService
+    environment:
+      <<: *auth0-env
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://snippet-db:5432/snippetdb
+      DB_USERNAME: ${SNIPPET_DB_USER}
+      DB_PASSWORD: ${SNIPPET_DB_PASSWORD}
+      AUTH_SERVICE_BASE_URL: http://auth-service:8081
+      ASSET_SERVICE_BASE_URL: http://asset-service:8080
+      PRINTSCRIPT_SERVICE_BASE_URL: http://printscript-service:8084
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_CONSUMER_ENABLED: "true"
+    depends_on:
+      snippet-db:
+        condition: service_healthy
+      redis-init:
+        condition: service_completed_successfully
+      auth-service:
+        condition: service_started
+      printscript-service:
+        condition: service_started
+      asset-service:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8082:8082"
+
+secrets:
+  gpr_user:
+    environment: GITHUB_ACTOR
+  gpr_key:
+    environment: GITHUB_TOKEN
+
+volumes:
+  auth-db-data:
+  snippet-db-data:
+  redis-data:
+  azurite-data:
