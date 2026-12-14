@@ -1,17 +1,49 @@
 # snippet-infrastructure
 
-Source: https://github.com/IngSisG10/snippet-infrastructure (commit `8ff5f48c6c45b2a2c8c094a39a417c661c396efd`).
+Deployment and local-environment configuration for Snippet Searcher.
 
-Included: Configuration checklist only: upstream content is deployment-specific.
+## Local full stack (Docker Compose)
 
-## Configure manually
+Clone the service repositories next to this one:
 
-1. Create Dockerfiles and Compose definitions yourself.
-2. Choose service images, registry, ports, networks and volumes.
-3. Provision PostgreSQL, Redis and object storage.
-4. Configure reverse proxy, domains, TLS, secrets and deployment credentials.
-5. Configure CI/CD and monitoring yourself.
+```
+IngSis2026/
+├── auth-service/
+├── SnippetService/
+├── printscript-service/
+└── snippet-infrastructure/   <- you are here
+```
 
-No Docker, credentials, authentication configuration, deployment workflows or monitoring agents were copied.
+1. `cp .env.example .env` and fill in `SERVICE_API_KEY` (`openssl rand -hex 32`).
+2. Export a GitHub token with `read:packages` (needed to download the PrintScript libraries
+   while building `printscript-service`):
+   ```bash
+   gh auth refresh -s read:packages
+   export GITHUB_ACTOR=<your-github-user>
+   export GITHUB_TOKEN=$(gh auth token)
+   ```
+3. `docker compose up --build -d`
 
-Organization repository: https://github.com/IngSis26-G14/snippet-infrastructure
+| Service | Host port | In-network address |
+|---|---|---|
+| auth-service | 8081 | `auth-service:8081` |
+| snippet-service | 8082 | `snippet-service:8082` |
+| asset-service | 8083 | `asset-service:8080` |
+| printscript-service | 8084 | `printscript-service:8084` |
+| auth-db (Postgres) | 5433 | `auth-db:5432` |
+| snippet-db (Postgres) | 5434 | `snippet-db:5432` |
+| redis | 6379 | `redis:6379` |
+
+All ports bind to `127.0.0.1` only. `redis-init` creates the
+`snippet-analysis-workers` consumer group on startup.
+
+Health checks: `curl localhost:8081/actuator/health` (same for 8082, 8084).
+
+`docker compose down` keeps data; `docker compose down -v` deletes the volumes.
+
+## Pending
+
+- Reverse proxy (nginx) + HTTPS
+- University frontend container
+- Images published to GHCR + Swarm stack for Azure DEV/PROD
+- CI/CD
