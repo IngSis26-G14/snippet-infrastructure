@@ -1,0 +1,86 @@
+version: "3.8"
+
+x-java: &java
+  volumes:
+    - /opt/snippet-observability/newrelic.jar:/opt/newrelic.jar:ro
+  configs:
+    - source: telemetry_logback
+      target: /logback.xml
+  secrets:
+    - source: nr_apm
+      target: /newrelic.yml
+
+x-agent: &agent
+  JAVA_TOOL_OPTIONS: -javaagent:/opt/newrelic.jar -Dnewrelic.config.file=/newrelic.yml
+  LOGGING_CONFIG: file:/logback.xml
+  NEW_RELIC_LABELS: "environment:${DEPLOY_ENV}"
+
+services:
+  auth-service:
+    <<: *java
+    environment:
+      <<: *agent
+      NEW_RELIC_APP_NAME: auth-service-${DEPLOY_ENV}
+
+  snippet-service:
+    <<: *java
+    environment:
+      <<: *agent
+      NEW_RELIC_APP_NAME: snippet-service-${DEPLOY_ENV}
+
+  printscript-service:
+    <<: *java
+    environment:
+      <<: *agent
+      NEW_RELIC_APP_NAME: printscript-service-${DEPLOY_ENV}
+
+  proxy:
+    configs:
+      - source: telemetry_nginx
+        target: /etc/nginx/conf.d/zz-observability.conf
+    volumes:
+      - telemetry_socket:/telemetry
+
+  log-forwarder:
+    image: timberio/vector:0.50.0-debian
+    command: ["--config", "/vector.yaml"]
+    environment:
+      DEPLOY_ENV: ${DEPLOY_ENV}
+      NR_ACCOUNT: ${NR_ACCOUNT:?Set NR_ACCOUNT}
+      NR_REGION: ${NR_REGION:-us}
+    configs:
+      - source: telemetry_vector
+        target: /vector.yaml
+    secrets: [nr_log]
+    volumes:
+      - telemetry_socket:/telemetry
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: stop-first
+        failure_action: rollback
+
+volumes:
+  telemetry_socket:
+
+configs:
+  telemetry_logback:
+    name: ${DEPLOY_ENV}_logback_${RELEASE_ID}
+    file: ./observability/logback.xml
+  telemetry_vector:
+    name: ${DEPLOY_ENV}_vector_${RELEASE_ID}
+    file: ./observability/vector.yaml
+  telemetry_nginx:
+    name: ${DEPLOY_ENV}_nr_nginx_${RELEASE_ID}
+    file: ./observability/nginx.conf
+
+secrets:
+  nr_apm:
+    name: ${DEPLOY_ENV}_nr_apm_${NR_REVISION:-1}
+    external: true
+  nr_log:
+    name: ${DEPLOY_ENV}_nr_log_${NR_REVISION:-1}
+    external: true

@@ -1,0 +1,29 @@
+<configuration>
+  <!-- Strip unknown messages and all free-form fields before either output.
+       Analysis IDs, Redis offsets, engine versions and outcomes are typed. -->
+  <property name="analysis" value="Published analysis event: eventId=[a-f0-9-]+, type=(?:LINT|FORMAT|TEST_EXECUTION),|Completed analysis event|Skipped analysis event|Lost processing claim|Analysis event [a-f0-9-]+ remains retryable"/>
+  <property name="stream" value="Invalid record|Record [0-9-]+ (?:remains pending|transferred to dead-letter|remains recoverable)|Pending analysis record|Outbox (?:claim expired|publication failed)"/>
+  <property name="failure" value="Could not (?:read analysis stream|recover pending messages|record outbox retry|record ownership retry|record revalidation retry)?|Unexpected request failure"/>
+  <property name="engine" value="Engine discovery unavailable|Observed PrintScript engine release: [0-9.]+|Engine revalidation completed: snippet=[a-f0-9-]+ engine=[0-9.]+ valid=(?:true|false)|Engine revalidation retry"/>
+  <property name="lifecycle" value="Started |Interactive execution|Ownership (?:reconciliation failed|registration pending)|Permission cleanup pending"/>
+  <property name="safe" value="%replace(%msg){'(?s)^(${analysis}|${stream}|${failure}|${engine}|${lifecycle})?.*$','$1'}%nopex"/>
+  <appender name="LOCAL" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+      <!-- Do not print exception text or framework payloads. -->
+      <pattern>%date %level %logger{36} ${safe}%n</pattern>
+    </encoder>
+  </appender>
+  <appender name="EVENTS" class="ch.qos.logback.classic.net.SyslogAppender">
+    <syslogHost>log-forwarder</syslogHost>
+    <port>5514</port>
+    <facility>LOCAL0</facility>
+    <throwableExcluded>true</throwableExcluded>
+    <suffixPattern>SS ${NEW_RELIC_APP_NAME} %level ${safe}</suffixPattern>
+  </appender>
+  <logger name="com.snippetsearcher" level="INFO">
+    <appender-ref ref="EVENTS"/>
+  </logger>
+  <root level="INFO">
+    <appender-ref ref="LOCAL"/>
+  </root>
+</configuration>

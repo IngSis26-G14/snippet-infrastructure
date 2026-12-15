@@ -1,0 +1,26 @@
+{
+  "source": "f340e642cddf5c4ff2069ac476593190b13ee970",
+  "scenarios": {
+    "cypress/e2e/protectedRoutes.cy.ts": [
+      "should redirect to login when accessing a protected route unauthenticated",
+      "should display login content",
+      "should not redirect to login when the user is already authenticated"
+    ],
+    "cypress/e2e/home.cy.ts": [
+      "Renders home",
+      "Renders the first snippets",
+      "Can creat snippet find snippets by name"
+    ],
+    "cypress/e2e/addSnippet.cy.ts": [
+      "Can add snippets manually",
+      "Can add snippets via file"
+    ],
+    "cypress/e2e/snippetDetail.cy.ts": [
+      "Can share a snippet",
+      "Can run snippets",
+      "Can format snippets",
+      "Can save snippets",
+      "Can delete snippets"
+    ]
+  }
+}

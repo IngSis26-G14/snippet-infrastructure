@@ -1,0 +1,24 @@
+name: Check deployment
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: az bicep build --file deploy/azure/manager.bicep --stdout > /dev/null
+      - run: deploy/check.sh
+      - run: observability/test.sh
+      - name: Exercise the Swarm proxy and renewal hook on a disposable runner
+        timeout-minutes: 6
+        run: bash deploy/test-gateway.sh
+      - name: Verify pinned Java agent binary on a disposable runner
+        run: |
+          sudo bash observability/install-agent.sh
+          bash observability/install-agent.sh --verify
