@@ -8,7 +8,7 @@ env_name=$1
 [[ $(hostname -s) == "snippet-$env_name" ]] || { echo "Wrong manager hostname" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl git certbot openssl python3
+apt-get install -y ca-certificates curl git certbot openssl python3 jq util-linux
 if ! command -v docker >/dev/null; then
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc

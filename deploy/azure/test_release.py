@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import policy
 import run
+import trust
 
 ID = "12345678-1234-1234-1234-123456789abc"
 SHA = "1" * 40
@@ -32,6 +33,9 @@ class Release(unittest.TestCase):
         env = patch.dict(os.environ, ENV)
         env.start()
         self.addCleanup(env.stop)
+        output = patch("builtins.print")
+        output.start()
+        self.addCleanup(output.stop)
         self.rule = {"type": "required_reviewers", "prevent_self_review": True,
                      "reviewers": [{"type": "User", "reviewer": {"id": 42}}]}
         self.info = {"name": "prod", "id": 7, "deployment_branch_policy": {
@@ -53,6 +57,36 @@ class Release(unittest.TestCase):
 
     def test_independent_approval(self):
         policy.main("deploy")
+
+    def test_trust_is_bound_to_repo_caller_ref_runner_and_environment(self):
+        dev = trust.subject("dev", 12, 34)
+        prod = trust.subject("prod", 12, 34)
+        self.assertNotEqual(dev, prod)
+        self.assertIn(":environment:prod:", prod)
+        self.assertIn("repository_owner_id:12:repository_id:34:", dev)
+        self.assertIn(":ref:refs/heads/main:event_name:workflow_dispatch:", dev)
+        self.assertIn("workflow_ref:" + ENV["GITHUB_WORKFLOW_REF"], dev)
+        self.assertIn(":job_workflow_ref:" + policy.REPO + "/.github/workflows/deploy.yml@refs/heads/main", dev)
+        self.assertTrue(prod.endswith(":runner_environment:github-hosted"))
+        self.assertLess(len(prod), 600)
+        with self.assertRaises(ValueError):
+            trust.subject("staging", 12, 34)
+
+    def test_least_privilege_role(self):
+        role = trust.role("prod", ID)
+        self.assertEqual(role["AssignableScopes"], [VM.split("/providers")[0]])
+        self.assertEqual(role["DataActions"], [])
+        self.assertEqual(set(role["Actions"]), {
+            "Microsoft.Compute/virtualMachines/" + action
+            for action in ("read", "runCommands/read", "runCommands/write")
+        })
+
+    def test_manifest_is_the_only_release_input_source(self):
+        for name in ("dev", "prod"):
+            with patch.dict(os.environ, DEPLOY_ENV=name, UI_IMAGE="unapproved", EXPECTED_ENGINE_VERSION="1.1.4"):
+                settings = run.inputs()
+                self.assertEqual(settings["UI_IMAGE"], policy.manifest()["UI_IMAGE"])
+                self.assertEqual(settings["EXPECTED_ENGINE_VERSION"], policy.manifest()["EXPECTED_ENGINE_VERSION"])
 
     def test_wrong_branch_trigger_or_stale_authorization(self):
         for k, v in dict(GITHUB_REF="refs/heads/dev", GITHUB_REF_PROTECTED="false",

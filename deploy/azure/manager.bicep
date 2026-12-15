@@ -116,7 +116,9 @@ resource manager 'Microsoft.Compute/virtualMachines@2024-07-01' = {
     osProfile: {
       computerName: prefix
       adminUsername: adminUsername
+      allowExtensionOperations: true
       linuxConfiguration: {
+        provisionVMAgent: true
         disablePasswordAuthentication: true
         ssh: {
           publicKeys: [
