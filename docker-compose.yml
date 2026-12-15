@@ -116,6 +116,8 @@ services:
     environment:
       SERVER_PORT: 8084
       SERVER_ADDRESS: 0.0.0.0
+      INTERACTIVE_WEBSOCKET_ENABLED: "true"
+      SERVICE_API_KEY: ${SERVICE_API_KEY:?Set SERVICE_API_KEY}
     ports:
       - "127.0.0.1:8084:8084"
 
@@ -136,7 +138,7 @@ services:
 
   snippet-service:
     <<: *spring-common
-    build: ../SnippetService
+    build: ${SNIPPET_BUILD_CONTEXT:-../SnippetService}
     environment:
       <<: *auth0-env
       SERVER_PORT: 8082
@@ -149,6 +151,8 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_CONSUMER_ENABLED: "true"
+      INTERACTIVE_GATEWAY_ENABLED: "true"
+      ANALYSIS_PRODUCERS_ENABLED: "false"
     depends_on:
       snippet-db:
         condition: service_healthy
