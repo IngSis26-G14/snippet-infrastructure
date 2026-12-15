@@ -1,0 +1,18 @@
+name: Check deployment
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: az bicep build --file deploy/azure/manager.bicep --stdout > /dev/null
+      - run: deploy/check.sh
+      - run: observability/test.sh
+      - name: Verify pinned Java agent binary on a disposable runner
+        run: |
+          sudo bash observability/install-agent.sh
+          bash observability/install-agent.sh --verify

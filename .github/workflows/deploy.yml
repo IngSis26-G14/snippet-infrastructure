@@ -1,0 +1,53 @@
+name: Deploy approved digests
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      ui:
+        type: string
+        required: true
+      auth:
+        type: string
+        required: true
+      snippet:
+        type: string
+        required: true
+      printscript:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && (inputs.environment == 'dev' || inputs.environment == 'prod')
+    environment: ${{ inputs.environment }}
+    runs-on: [self-hosted, linux, x64, "snippet-${{ inputs.environment }}"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check environment and deploy immutable artifacts
+        run: |
+          [[ "$DOMAIN" =~ ^[a-z0-9][a-z0-9-]*\.duckdns\.org$ ]]
+          [[ "$ENABLE_NEW_RELIC" == true ]]
+          deploy/release.sh deploy
+        env:
+          RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          DEPLOY_ENV: ${{ inputs.environment }}
+          UI_IMAGE: ${{ inputs.ui }}
+          AUTH_IMAGE: ${{ inputs.auth }}
+          SNIPPET_IMAGE: ${{ inputs.snippet }}
+          PRINTSCRIPT_IMAGE: ${{ inputs.printscript }}
+          DOMAIN: ${{ vars.DOMAIN }}
+          AUTH0_ISSUER_URI: ${{ vars.AUTH0_ISSUER_URI }}
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+          AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
+          AUTH0_CLAIMS_NAMESPACE: ${{ vars.AUTH0_CLAIMS_NAMESPACE }}
+          EXPECTED_ENGINE_VERSION: ${{ vars.EXPECTED_ENGINE_VERSION }}
+          SECRET_REVISION: ${{ vars.SECRET_REVISION }}
+          ENABLE_NEW_RELIC: ${{ vars.ENABLE_NEW_RELIC }}
+          NR_ACCOUNT: ${{ vars.NR_ACCOUNT }}
+          NR_REVISION: ${{ vars.NR_REVISION }}
+          NR_REGION: ${{ vars.NR_REGION }}

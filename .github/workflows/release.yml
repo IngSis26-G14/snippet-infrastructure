@@ -1,0 +1,152 @@
+name: Promote release
+on:
+  workflow_dispatch:
+    inputs:
+      ui:
+        description: UI image including GHCR path and sha256 digest
+        required: true
+      ui_revision:
+        description: Full reviewed UI commit SHA
+        required: true
+      auth:
+        description: Auth image including GHCR path and sha256 digest
+        required: true
+      snippet:
+        description: Snippet image including GHCR path and sha256 digest
+        required: true
+      printscript:
+        description: PrintScript image including GHCR path and sha256 digest
+        required: true
+      promote:
+        description: Request production approval after DEV and acceptance
+        type: boolean
+        default: false
+
+concurrency: snippet-release
+permissions:
+  actions: read
+  contents: read
+env:
+  UI_IMAGE: ${{ inputs.ui }}
+  UI_REVISION: ${{ inputs.ui_revision }}
+  AUTH_IMAGE: ${{ inputs.auth }}
+  SNIPPET_IMAGE: ${{ inputs.snippet }}
+  PRINTSCRIPT_IMAGE: ${{ inputs.printscript }}
+  RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require main and an independent reviewer for production
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROMOTE: ${{ inputs.promote }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          if [[ "$PROMOTE" == true ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/environments/prod" |
+              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0)'
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: |
+          [[ $UI_REVISION =~ ^[0-9a-f]{40}$ ]]
+          deploy/check.sh
+      - run: observability/test.sh
+
+  acceptance:
+    needs: validate
+    environment: acceptance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: IngSis26-G14/printscript-ui
+          ref: dev
+          fetch-depth: 0
+          path: ui
+          token: ${{ secrets.UI_CONTENTS_READ }}
+          persist-credentials: false
+      - name: Require the reviewed UI revision to be in dev history
+        working-directory: ui
+        run: |
+          git merge-base --is-ancestor "$UI_REVISION" HEAD
+          git checkout --detach "$UI_REVISION"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Verify reviewed revision and acceptance inventory
+        working-directory: ui
+        run: |
+          test "$(git rev-parse HEAD)" = "$UI_REVISION"
+          npm ci
+          npx --no-install tsc --noEmit --strict --skipLibCheck -p cypress/tsconfig.json
+          node ../deploy/verify-acceptance.mjs
+          git diff --exit-code HEAD -- cypress/
+          test -z "$(git ls-files --others -- cypress/)"
+          npx --no-install cypress verify
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Start isolated services
+        run: deploy/acceptance.sh
+        env:
+          DEPLOY_ENV: dev
+          DOMAIN: acceptance.example.org
+          EXPECTED_ENGINE_VERSION: ${{ vars.EXPECTED_ENGINE_VERSION }}
+          SECRET_REVISION: '1'
+          AUTH0_ISSUER_URI: ${{ vars.AUTH0_ISSUER_URI }}
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+          AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
+          AUTH0_CLAIMS_NAMESPACE: ${{ vars.AUTH0_CLAIMS_NAMESPACE }}
+      - name: Require all 13 acceptance scenarios to pass on isolated services
+        working-directory: ui
+        env:
+          ACCEPTANCE_ISOLATED: 'true'
+          FRONTEND_URL: http://localhost:3000
+          BACKEND_URL: /api
+          AUTH0_DOMAIN: ${{ vars.AUTH0_DOMAIN }}
+          AUTH0_USERNAME: ${{ secrets.AUTH0_USERNAME }}
+          AUTH0_PASSWORD: ${{ secrets.AUTH0_PASSWORD }}
+          AUTH0_READER_USERNAME: ${{ secrets.AUTH0_READER_USERNAME }}
+          AUTH0_READER_PASSWORD: ${{ secrets.AUTH0_READER_PASSWORD }}
+        run: |
+          set -o pipefail
+          node ../deploy/verify-acceptance.mjs --run 2>&1 |
+            awk '/^Acceptance (inventory verified|result cypress\/e2e\/|gate failed)/ { print }'
+      - if: always()
+        working-directory: ui
+        run: |
+          git diff --exit-code HEAD -- cypress/
+          test -z "$(git ls-files --others -- cypress/)"
+
+  dev:
+    needs: [validate, acceptance]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      ui: ${{ inputs.ui }}
+      auth: ${{ inputs.auth }}
+      snippet: ${{ inputs.snippet }}
+      printscript: ${{ inputs.printscript }}
+
+  prod:
+    needs: [acceptance, dev]
+    if: inputs.promote
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: prod
+      ui: ${{ inputs.ui }}
+      auth: ${{ inputs.auth }}
+      snippet: ${{ inputs.snippet }}
+      printscript: ${{ inputs.printscript }}
