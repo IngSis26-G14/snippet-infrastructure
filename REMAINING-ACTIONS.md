@@ -6,7 +6,7 @@ The operator reports that [PR #5](https://github.com/IngSis26-G14/snippet-infras
 
 Use [single-service releases](DEPLOYMENT.md#single-service-releases) for subsequent changes and task-ID evidence. The provisioning steps below are for new managers. Do not repeat bootstrap on the existing DEV manager. Recheck live protections and credentials at release time.
 
-The [PR #6 policy audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49638718681) reported main-only branches and disabled admin bypass on all three environments. **PROD remains blocked** until step 3's independent reviewer and self-review prevention checks pass. The default workflow token could not read the four GHCR manifests. Preserve the separate package credentials in step 6 and verify candidate pulls through acceptance.
+The [first PR #6 audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49638718681) reported missing PROD reviewer controls. The [subsequent audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49639541495) reported one individual PROD reviewer, self-review prevention enabled, main-only branches and disabled admin bypass. These are snapshots. Require the live checks in step 3 and independent approval for each production release. The default workflow token could not read the four GHCR manifests. Preserve the separate package credentials in step 6 and verify candidate pulls through acceptance.
 
 ### Historical pre-merge checks for PR #5
 
