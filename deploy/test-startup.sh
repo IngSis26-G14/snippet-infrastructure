@@ -46,7 +46,7 @@ echo 'Starting HTTP fixture rejected by release health check'
 docker service update --detach=true --env-add DELAY=900 "$broken" >/dev/null
 deadline=$((SECONDS + 480))
 while (( SECONDS < deadline )); do
-  state=$(docker service inspect --format '{{.UpdateStatus.State}}' "$broken")
+  state=$(docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' "$broken")
   case "$state" in
     updating|rollback_started) ;;
     rollback_completed) break ;;
