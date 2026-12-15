@@ -27,8 +27,7 @@ esac
 if [[ ${ENABLE_NEW_RELIC:-false} == true ]]; then
   bash observability/install-agent.sh --verify
 fi
-# The proxy's nginx -t checks the mounted certificate. The runner does not
-# need filesystem permission to read the host's private key.
+# Nginx checks the certificate on the manager. No TLS material leaves the host.
 docker stack deploy "${files[@]}" --with-registry-auth --resolve-image always "$stack"
 
 check_gateway() {

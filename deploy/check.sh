@@ -2,6 +2,7 @@
 set -euo pipefail
 for script in deploy/*.sh deploy/azure/*.sh observability/*.sh; do bash -n "$script"; done
 python3 -B deploy/test-config.py
+python3 -B deploy/azure/test_release.py
 export EXPECTED_ENGINE_VERSION=9.8.7
 export RELEASE_ID=lint SECRET_REVISION=1 AUTH0_ISSUER_URI=https://login.example.org/
 export AUTH0_CLIENT_ID=public AUTH0_AUDIENCE=example AUTH0_CLAIMS_NAMESPACE=https://example.org/

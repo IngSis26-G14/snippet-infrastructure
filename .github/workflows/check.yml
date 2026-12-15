@@ -4,14 +4,66 @@ on:
   push:
     branches: [dev, main]
 permissions:
+  actions: read
   contents: read
 jobs:
+  registry-audit:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/manifest.json
+          sparse-checkout-cone-mode: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report package access with the ephemeral Actions token
+        run: |
+          while read -r image; do
+            [[ $image =~ ^ghcr\.io/ingsis26-g14/[a-z-]+@sha256:[a-f0-9]{64}$ ]]
+            if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
+              echo "registry-access ${image%@*} authenticated read verified"
+            else
+              echo "::warning::registry-access ${image%@*} authenticated read unavailable. Release requires a successful pull."
+            fi
+          done < <(jq -r 'to_entries[] | select(.key | endswith("_IMAGE")) | .value' deploy/manifest.json)
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Report GitHub deployment policy without credentials or environment access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/azure/policy.py audit
+      - name: Check workflow syntax with verified actionlint
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o "$archive"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - name: Check anonymous image visibility without pulling layers
+        run: |
+          while read -r image; do
+            if docker buildx imagetools inspect "$image" >/dev/null 2>"$RUNNER_TEMP/registry-check"; then
+              echo "registry-access ${image%@*} public"
+            elif grep -Eqi '401|403|denied|unauthorized|forbidden' "$RUNNER_TEMP/registry-check"; then
+              echo "registry-access ${image%@*} anonymous access denied"
+            elif grep -Eqi '404|not found|manifest unknown' "$RUNNER_TEMP/registry-check"; then
+              echo "registry-access ${image%@*} manifest unavailable anonymously"
+            else
+              echo "registry-access ${image%@*} anonymous access unverified"
+            fi
+          done < <(jq -r 'to_entries[] | select(.key | endswith("_IMAGE")) | .value' deploy/manifest.json)
       - run: az bicep build --file deploy/azure/manager.bicep --stdout > /dev/null
       - run: deploy/check.sh
       - run: observability/test.sh
