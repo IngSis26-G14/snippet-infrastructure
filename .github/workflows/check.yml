@@ -7,6 +7,33 @@ permissions:
   actions: read
   contents: read
 jobs:
+  registry-audit:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy/manifest.json
+          sparse-checkout-cone-mode: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Report package access with the ephemeral Actions token
+        run: |
+          while read -r image; do
+            [[ $image =~ ^ghcr\.io/ingsis26-g14/[a-z-]+@sha256:[a-f0-9]{64}$ ]]
+            if docker buildx imagetools inspect "$image" >/dev/null 2>&1; then
+              echo "registry-access ${image%@*} authenticated read verified"
+            else
+              echo "::warning::registry-access ${image%@*} authenticated read unavailable. Release requires a successful pull."
+            fi
+          done < <(jq -r 'to_entries[] | select(.key | endswith("_IMAGE")) | .value' deploy/manifest.json)
   validate:
     runs-on: ubuntu-latest
     steps:
