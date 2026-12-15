@@ -33,8 +33,5 @@ current=$(docker node inspect "$(docker info --format '{{.Swarm.NodeID}}')" --fo
 [[ -z $current || $current == "$env_name" ]] || { echo "Wrong Swarm environment" >&2; exit 1; }
 docker node update --label-add "snippet.environment=$env_name" "$(docker info --format '{{.Swarm.NodeID}}')"
 install -d -m 0755 /var/www/acme
-if ! id snippet-runner >/dev/null 2>&1; then
-  useradd --create-home --shell /bin/bash snippet-runner
-fi
-usermod -aG docker snippet-runner
+install -d -m 0700 /root/.docker
 docker node ls

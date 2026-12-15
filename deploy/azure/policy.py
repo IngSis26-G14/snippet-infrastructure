@@ -63,7 +63,8 @@ def inspect_environment(name):
     rule = reviewers[0] if len(reviewers) == 1 else {}
     users = {x["reviewer"]["id"] for x in rule.get("reviewers", []) if x["type"] == "User"}
     bypass = info.get("can_admins_bypass")
-    print(f"{name} main-only={restricted} individual-reviewers={len(users)} "
+    print(f"{name} main-only={restricted} policy={'custom' if policy.get('custom_branch_policies') else 'protected' if policy.get('protected_branches') else 'unrestricted'} "
+          f"individual-reviewers={len(users)} review-rules={len(reviewers)} "
           f"prevent-self-review={rule.get('prevent_self_review') is True} "
           f"admin-bypass={bypass if type(bypass) is bool else 'not-reported'}")
     return info["id"], restricted, users, rule.get("prevent_self_review"), bypass
@@ -72,16 +73,13 @@ def inspect_environment(name):
 def enforce(name, deploying=False):
     env_id, restricted, users, no_self, bypass = inspect_environment(name)
     require(restricted, name + " must allow only the main branch")
+    require(bypass is False, name + " must explicitly prohibit administrator bypass")
     if name != "prod":
         return
-    require(users and no_self is True and (bypass is False or bypass is None),
+    require(users and no_self is True,
             "Required independent production review is missing or bypassable")
     if not deploying:
         return
-    # Some REST versions omit the bypass toggle. Require explicit configuration
-    # confirmation and independently check the actual approval on this dispatch.
-    require(bypass is False or os.environ.get("PROD_BYPASS_DISABLED") == "true",
-            "Confirm disabled administrator bypass in production settings")
     actor = int(os.environ["GITHUB_ACTOR_ID"])
     history = github("actions/runs/" + os.environ["GITHUB_RUN_ID"] + "/approvals")
     reviews = [entry for entry in history if any(e["id"] == env_id for e in entry["environments"])]
@@ -112,6 +110,12 @@ def main(mode):
         require(name == "dev" or (name == "prod" and promote == "true"), "Unauthorized target")
         require(os.environ.get("ACCEPTANCE_RESULT") == "success", "Acceptance is required")
         require(name != "prod" or os.environ.get("DEV_RESULT") == "success", "DEV is required")
+        # Check the actual jobs as well as the reusable workflow's caller inputs.
+        jobs = github("actions/runs/" + os.environ["GITHUB_RUN_ID"] + "/jobs?per_page=100")["jobs"]
+        for expected in (["acceptance", "dev / deploy"] if name == "prod" else ["acceptance"]):
+            matches = [j for j in jobs if j["name"] == expected]
+            require(len(matches) == 1 and matches[0].get("conclusion") == "success",
+                    "Missing successful prerequisite " + expected)
         enforce(name, deploying=True)
     else:
         raise SystemExit("Invalid mode")

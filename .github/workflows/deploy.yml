@@ -1,58 +1,71 @@
-name: Deploy approved digests
+name: Deploy reviewed release
 on:
   workflow_call:
     inputs:
       environment:
         type: string
         required: true
-      ui:
+      acceptance_result:
         type: string
         required: true
-      auth:
+      dev_result:
         type: string
-        required: true
-      snippet:
-        type: string
-        required: true
-      printscript:
-        type: string
-        required: true
-permissions:
-  contents: read
+        default: ''
+
+permissions: {}
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' && (inputs.environment == 'dev' || inputs.environment == 'prod')
+    if: >-
+      github.repository == 'IngSis26-G14/snippet-infrastructure' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.ref_protected && inputs.acceptance_result == 'success' &&
+      (inputs.environment == 'dev' ||
+       (inputs.environment == 'prod' && inputs.dev_result == 'success' && github.event.inputs.promote == 'true'))
     environment: ${{ inputs.environment }}
-    runs-on: [self-hosted, linux, x64, "snippet-${{ inputs.environment }}"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      DEPLOY_ENV: ${{ inputs.environment }}
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_VM_ID: ${{ vars.AZURE_VM_ID }}
+      DOMAIN: ${{ vars.DOMAIN }}
+      AUTH0_ISSUER_URI: ${{ vars.AUTH0_ISSUER_URI }}
+      AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+      AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
+      AUTH0_CLAIMS_NAMESPACE: ${{ vars.AUTH0_CLAIMS_NAMESPACE }}
+      SECRET_REVISION: ${{ vars.SECRET_REVISION }}
+      ENABLE_NEW_RELIC: ${{ vars.ENABLE_NEW_RELIC }}
+      NR_ACCOUNT: ${{ vars.NR_ACCOUNT }}
+      NR_REVISION: ${{ vars.NR_REVISION }}
+      NR_REGION: ${{ vars.NR_REGION }}
+      AZURE_CORE_OUTPUT: none
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Check environment and deploy immutable artifacts
-        run: |
-          [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.duckdns\.org$ ]]
-          [[ "$ENABLE_NEW_RELIC" == true ]]
-          deploy/release.sh deploy
-          {
-            printf 'Verified %s release %s on %s\n\n' "$DEPLOY_ENV" "$RELEASE_ID" "$DOMAIN"
-            printf -- '- %s\n' "$UI_IMAGE" "$AUTH_IMAGE" "$SNIPPET_IMAGE" "$PRINTSCRIPT_IMAGE"
-            printf 'Engine %s, application secrets revision %s, telemetry revision %s\n' "$EXPECTED_ENGINE_VERSION" "$SECRET_REVISION" "$NR_REVISION"
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check prerequisites and delegated OIDC capability
         env:
-          RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
-          DEPLOY_ENV: ${{ inputs.environment }}
-          UI_IMAGE: ${{ inputs.ui }}
-          AUTH_IMAGE: ${{ inputs.auth }}
-          SNIPPET_IMAGE: ${{ inputs.snippet }}
-          PRINTSCRIPT_IMAGE: ${{ inputs.printscript }}
-          DOMAIN: ${{ vars.DOMAIN }}
-          AUTH0_ISSUER_URI: ${{ vars.AUTH0_ISSUER_URI }}
-          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
-          AUTH0_AUDIENCE: ${{ vars.AUTH0_AUDIENCE }}
-          AUTH0_CLAIMS_NAMESPACE: ${{ vars.AUTH0_CLAIMS_NAMESPACE }}
-          EXPECTED_ENGINE_VERSION: ${{ vars.EXPECTED_ENGINE_VERSION }}
-          SECRET_REVISION: ${{ vars.SECRET_REVISION }}
-          ENABLE_NEW_RELIC: ${{ vars.ENABLE_NEW_RELIC }}
-          NR_ACCOUNT: ${{ vars.NR_ACCOUNT }}
-          NR_REVISION: ${{ vars.NR_REVISION }}
-          NR_REGION: ${{ vars.NR_REGION }}
+          GH_TOKEN: ${{ github.token }}
+          PROMOTE: ${{ github.event.inputs.promote || 'false' }}
+          ACCEPTANCE_RESULT: ${{ inputs.acceptance_result }}
+          DEV_RESULT: ${{ inputs.dev_result }}
+        run: |
+          python3 deploy/azure/policy.py deploy
+          python3 -B deploy/azure/run.py check
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" && test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+      - name: Exchange the environment OIDC token
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          audience: api://AzureADTokenExchange
+      - name: Require verified VM execution and release smoke tests
+        run: python3 -B deploy/azure/run.py deploy

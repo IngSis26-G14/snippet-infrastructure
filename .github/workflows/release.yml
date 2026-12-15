@@ -2,85 +2,75 @@ name: Promote release
 on:
   workflow_dispatch:
     inputs:
-      ui:
-        description: UI image including GHCR path and sha256 digest
-        required: true
-      ui_revision:
-        description: Full reviewed UI commit SHA
-        required: true
-      auth:
-        description: Auth image including GHCR path and sha256 digest
-        required: true
-      snippet:
-        description: Snippet image including GHCR path and sha256 digest
-        required: true
-      printscript:
-        description: PrintScript image including GHCR path and sha256 digest
-        required: true
       promote:
-        description: Request production approval after DEV and acceptance
+        description: Request independent PROD approval after acceptance and DEV
         type: boolean
         default: false
 
-concurrency: snippet-release
+concurrency:
+  group: snippet-release
+  cancel-in-progress: false
+
 permissions:
-  actions: read
   contents: read
-env:
-  UI_IMAGE: ${{ inputs.ui }}
-  UI_REVISION: ${{ inputs.ui_revision }}
-  AUTH_IMAGE: ${{ inputs.auth }}
-  SNIPPET_IMAGE: ${{ inputs.snippet }}
-  PRINTSCRIPT_IMAGE: ${{ inputs.printscript }}
-  RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      UI_REVISION: ${{ steps.contract.outputs.UI_REVISION }}
+      UI_IMAGE: ${{ steps.contract.outputs.UI_IMAGE }}
+      AUTH_IMAGE: ${{ steps.contract.outputs.AUTH_IMAGE }}
+      PRINTSCRIPT_IMAGE: ${{ steps.contract.outputs.PRINTSCRIPT_IMAGE }}
+      SNIPPET_IMAGE: ${{ steps.contract.outputs.SNIPPET_IMAGE }}
+      EXPECTED_ENGINE_VERSION: ${{ steps.contract.outputs.EXPECTED_ENGINE_VERSION }}
     steps:
-      - name: Require main and an independent reviewer for production
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: contract
         env:
           GH_TOKEN: ${{ github.token }}
           PROMOTE: ${{ inputs.promote }}
-        run: |
-          test "$GITHUB_REF" = refs/heads/main
-          if [[ "$PROMOTE" == true ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/environments/prod" |
-              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length) > 0)'
-          fi
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - run: |
-          [[ $UI_REVISION =~ ^[0-9a-f]{40}$ ]]
-          deploy/check.sh
+        run: python3 deploy/azure/policy.py validate
+      - run: deploy/check.sh
       - run: observability/test.sh
 
   acceptance:
     needs: validate
     environment: acceptance
     runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      UI_REVISION: ${{ needs.validate.outputs.UI_REVISION }}
+      UI_IMAGE: ${{ needs.validate.outputs.UI_IMAGE }}
+      AUTH_IMAGE: ${{ needs.validate.outputs.AUTH_IMAGE }}
+      PRINTSCRIPT_IMAGE: ${{ needs.validate.outputs.PRINTSCRIPT_IMAGE }}
+      SNIPPET_IMAGE: ${{ needs.validate.outputs.SNIPPET_IMAGE }}
+      EXPECTED_ENGINE_VERSION: ${{ needs.validate.outputs.EXPECTED_ENGINE_VERSION }}
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: IngSis26-G14/printscript-ui
           ref: dev
           fetch-depth: 0
           path: ui
-          token: ${{ secrets.UI_CONTENTS_READ }}
           persist-credentials: false
       - name: Require the reviewed UI revision to be in dev history
         working-directory: ui
         run: |
           git merge-base --is-ancestor "$UI_REVISION" HEAD
           git checkout --detach "$UI_REVISION"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '22'
       - name: Verify reviewed revision and acceptance inventory
@@ -93,7 +83,7 @@ jobs:
           git diff --exit-code HEAD -- cypress/
           test -z "$(git ls-files --others -- cypress/)"
           npx --no-install cypress verify
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -103,7 +93,6 @@ jobs:
         env:
           DEPLOY_ENV: dev
           DOMAIN: acceptance.example.org
-          EXPECTED_ENGINE_VERSION: ${{ vars.EXPECTED_ENGINE_VERSION }}
           SECRET_REVISION: '1'
           AUTH0_ISSUER_URI: ${{ vars.AUTH0_ISSUER_URI }}
           AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
@@ -132,21 +121,24 @@ jobs:
 
   dev:
     needs: [validate, acceptance]
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     uses: ./.github/workflows/deploy.yml
     with:
       environment: dev
-      ui: ${{ inputs.ui }}
-      auth: ${{ inputs.auth }}
-      snippet: ${{ inputs.snippet }}
-      printscript: ${{ inputs.printscript }}
+      acceptance_result: ${{ needs.acceptance.result }}
 
   prod:
-    needs: [acceptance, dev]
-    if: inputs.promote
+    needs: [validate, acceptance, dev]
+    if: inputs.promote && needs.acceptance.result == 'success' && needs.dev.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     uses: ./.github/workflows/deploy.yml
     with:
       environment: prod
-      ui: ${{ inputs.ui }}
-      auth: ${{ inputs.auth }}
-      snippet: ${{ inputs.snippet }}
-      printscript: ${{ inputs.printscript }}
+      acceptance_result: ${{ needs.acceptance.result }}
+      dev_result: ${{ needs.dev.result }}
