@@ -1,10 +1,15 @@
 # Snippet Searcher
 
 Start with the [release handoff](REMAINING-ACTIONS.md) for verified results,
-the integration order and deployment steps. The [host checklist](HOST-CHECKLIST.md)
+the release gates and deployment steps. The [host checklist](HOST-CHECKLIST.md)
 also covers isolated local testing.
 
 [Acceptance map and verification](ACCEPTANCE.md) · [Azure release runbook](DEPLOYMENT.md) · [New Relic](observability/README.md)
+
+The manual release uses a reviewed [manifest](deploy/manifest.json). Hosted Actions
+requires real acceptance before DEV and independent approval for PROD. Each
+manager receives its release through Azure Managed Run Command with GitHub
+OIDC and a separate VM-scoped identity. No GitHub runner is installed on a VM.
 
 ## Components
 

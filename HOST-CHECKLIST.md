@@ -160,81 +160,12 @@ cd ../snippet-infrastructure
 compose_acceptance stop
 ```
 
-## 4. Authorized Linux manager setup
+## 4. Deployment on approved Azure hosts
 
-Use existing approved hosts only. Follow [DEPLOYMENT.md](DEPLOYMENT.md)
-for repository and environment settings. Install Docker with Compose, curl,
-Python 3 and Certbot. Set DOMAIN to the individual DNS hostname and
-DEPLOY_ENV to dev or prod. Confirm the private manager address and that
-this host is a dedicated single-node Swarm. Initialize only a new manager.
+Use [the operator handoff](REMAINING-ACTIONS.md) in order. Keep these host checks separate from the local test stacks.
 
-```sh
-docker swarm init --advertise-addr "$PRIVATE_MANAGER_IP" >/dev/null
-docker node update --label-add "snippet.environment=$DEPLOY_ENV" "$(docker info --format '{{.Swarm.NodeID}}')"
-docker node ls
-```
-
-On a new installation use three independent random values from your approved
-secret store. Pipe each value directly to Docker without printing it, adding
-a newline or storing it in shell history. For revision 1 use these names.
-
-| Secret suffix | Consumers |
-| --- | --- |
-| auth_password_1 | Auth database and AuthService |
-| snippet_password_1 | Snippet database and SnippetService |
-| service_key_1 | All three JVM applications |
-
-Prefix each suffix with dev_ or prod_. The Docker command accepting a value
-on standard input is `docker secret create "$SECRET_NAME" -`. Confirm backups,
-registry credentials and package permissions. Do not recreate existing
-secrets or change live role passwords during deployment.
-
-After DNS points at the authorized host and before the first proxy starts,
-obtain a certificate named exactly after DOMAIN. HTTP port 80 must be free.
-
-```sh
-sudo mkdir -p /var/www/acme
-sudo certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN"
-```
-
-## 5. Telemetry and release
-
-- [ ] Follow [New Relic preparation](observability/README.md) on the correct
-  labeled host. Verify the approved agent checksum and region. Export
-  NR_ACCOUNT, NR_REGION and NR_REVISION. Use the hidden prompt for the
-  ingest license. Never include it in repository variables or workflow logs.
-
-```sh
-observability/configure.sh
-observability/test.sh
-```
-
-- [ ] With reviewed SHA and application digests, run Promote release for DEV
-  only. Confirm the expected engine is 1.1.5. Keep PROD gated. After DEV is
-  healthy run these checks from the manager.
-
-```sh
-docker stack services "snippet_$DEPLOY_ENV"
-docker service ps "snippet_${DEPLOY_ENV}_proxy"
-curl -sSI "http://$DOMAIN/"
-curl -fsS "https://$DOMAIN/api/actuator/health"
-curl -fsSI "https://$DOMAIN/rules"
-sudo certbot reconfigure --cert-name "$DOMAIN" --authenticator webroot --webroot-path /var/www/acme
-sudo install -D -m 0755 deploy/renew-hook.sh /etc/letsencrypt/renewal-hooks/deploy/snippet-reload
-sudo certbot renew --cert-name "$DOMAIN" --dry-run --run-deploy-hooks
-systemctl list-timers --all | grep certbot
-```
-
-- [ ] Confirm HTTP 308, a trusted certificate, SPA fallback, denied anonymous
-  access and an authenticated WSS connection with a real execution. Verify
-  only ports 80 and 443 are published. The one-shot Redis initializer should
-  be Complete. Confirm the certificate renewer is scheduled on this host.
-- [ ] Trigger a denied request, authorized snippet creation, update and
-  execution. Inspect APM throughput, JVM metrics, distributed traces,
-  gateway errors, Redis processing and engine events. In New Relic run
-  `SELECT count(*) FROM Log WHERE environment = 'dev' FACET service, message SINCE 30 minutes ago`.
-  Check sample records for absence of credentials, raw URIs, source, inputs
-  and duplicate shipping. Record the time range and counts, never raw secrets.
-- [ ] Require successful CI, acceptance, DEV checks, backups, rollback
-  evidence and separate human approval before any production deployment.
-  Confirm PROD telemetry appears under prod with no DEV state or credentials.
+- Confirm main-only branch policies with administrator bypass disabled on acceptance, dev and prod. Confirm independent PROD review and prevent self-review. Check the repository-specific OIDC subject template before creating either trust entry.
+- Verify distinct administrator keys, static IPs, DuckDNS A records, customer-approved SSH /32, VM IDs, service principals, VM-scoped role assignments, Linux VM Agents and manager labels. The two identities authenticate through GitHub-hosted Actions only. Leave all manager runner groups empty.
+- On each approved Ubuntu host use the bootstrap, Certbot, GHCR login, agent installation and secret creation in the handoff. Require five environment-specific Swarm secrets and four verified application digests. Never transfer license keys or registry credentials in Azure command bodies.
+- Require all 13 isolated Cypress scenarios on the published images. Confirm the actual managed command status, corresponding Swarm state, public HTTP redirect, valid HTTPS, Auth0 logout, WSS, storage, engine 1.1.5 and New Relic data. Complete webroot renewal and the deploy-hook dry run per domain.
+- Keep PROD blocked until the independent reviewer confirms the exact run and DEV evidence. For uncertain execution inspect the VM before retrying. Use a new dispatch for recovery with the approved manifest and preserved volumes.

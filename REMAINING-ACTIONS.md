@@ -1,35 +1,23 @@
-# Snippet Searcher release handoff
+# Snippet Searcher operator handoff
 
-## Decision and evidence
+## Current release decision
 
-All deployment work remains pre-release. Keep the current snippet-v14 data and isolated acceptance stack intact. No Azure resources, live DNS changes, certificates, external accounts, image releases, protected merges or production promotions were requested from a provider. The five drafts below target dev. Hold promotion for a green run against the actual GHCR digests and the independent environment checks below.
+**Hold deployment.** All five implementation PRs were merged into dev. The previous [infrastructure promotion](https://github.com/IngSis26-G14/snippet-infrastructure/pull/4) reached main at `83e885811357ee441db3039a2b8e3ada2a0f0556`. [Run 49577018885](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49577018885) passed. GitHub confirmed main is protected with required validate. The four published AMD64 images and UI revision are recorded verbatim in [deploy/manifest.json](deploy/manifest.json). The UI dev head is a5b32d1eb173efc20952bb42418e9656ca340fe0. No image rebuild, republish or application changes are needed for this migration. Keep engine 1.1.5.
 
-### Review order
+[Draft #5](https://github.com/IngSis26-G14/snippet-infrastructure/pull/5) replaces persistent runners. Its implementation checkpoint is local 591c638 and remote 8634d94 with equal Git trees. The existing empty groups can stay disabled. No manager registration, live release, tenant change, Azure resource, DNS update or production approval has been performed. The [architecture and threat model](DEPLOYMENT.md) explains the managed command protocol and its privileges.
 
-| Order | Local repository and branch | Local source | Reviewed remote head | Base dev | Draft | Successful check |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | auth-service · feature/release-checks | `4f2b2b6` | `eb6d42a` | `db08b53` | [#6](https://github.com/IngSis26-G14/auth-service/pull/6) | [49483581333](https://github.com/IngSis26-G14/auth-service/actions/runs/49483581333) |
-| 2 | printscript-service · feature/release-checks | `1591d6f` | `d186d3d` | `1af5f0a` | [#6](https://github.com/IngSis26-G14/printscript-service/pull/6) | [49483603946](https://github.com/IngSis26-G14/printscript-service/actions/runs/49483603946) |
-| 3 | snippet-service · feature/engine-revalidation-regression | `5264484` | `375d7dc` | `eb96cc0` | [#14](https://github.com/IngSis26-G14/SnippetService/pull/14) | [49484672656](https://github.com/IngSis26-G14/SnippetService/actions/runs/49484672656) |
-| 4 | printscript-ui · feature/cypress-acceptance | `0047a8a` | `68fc748` | `30d7ead` | [#5](https://github.com/IngSis26-G14/printscript-ui/pull/5) | [49486370624](https://github.com/IngSis26-G14/printscript-ui/actions/runs/49486370624) |
-| 5 | snippet-infrastructure · feature/swarm-release | `5bfa9a2` | `09ad211` | `853860b` | [#3](https://github.com/IngSis26-G14/snippet-infrastructure/pull/3) | [49486064442](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49486064442) |
+### Verified and pending
 
-These are implementation checkpoints before this handoff. Remote branches use the prefix `feature/release-review-` with suffixes `4f2b2b6`, `1591d6f`, `171de58`, `ef6c473`, `ab058e6` in table order. Shell fetch could not resolve GitHub. GitHub's connector supplied branch and comparison data and published identical Git trees with separate commit IDs, preserving the local history. Fetch before continuing on the remote branches. Avoid pushing the divergent local histories over them. At inspection each dev matched main (UI uses master). AssetService local main `e94c50d` trails remote main/dev `416aa4e` by two commits. It is a scaffold outside the image path. The supplied university AssetService digest is unchanged.
+| Evidence | Finding |
+| --- | --- |
+| [Read-only policy audit and CI](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49584263572) | Acceptance allows only the main branch and disables administrator bypass. DEV and PROD have unrestricted deployment refs and permit bypass. Neither has a reviewer rule. PROD lacks self-review prevention. These are release blockers |
+| Same CI | 15 offline tests covering mocked Azure CLI, trust, protection, manifests and workflow dependencies, five configuration tests, actionlint, Bicep compile, Swarm renders, temporary gateway certificate rollover, agent checksum and Vector filters passed |
+| GHCR | All four anonymous application manifest inspections were denied. [Authenticated audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49584695640) also reported four unavailable reads with GITHUB_TOKEN. Configure the dedicated package access in step 6 before release. |
+| Prior host and application CI | Post-merge CI and image publication passed per integration checkpoint. The isolated host passed protected routes 3/3, home 3/3, add 2/2 and detail 5/5. These are historical results. No new Cypress run is claimed |
+| Awaiting authorization | Merge of this draft, dashboard protections, identity provisioning, credentials, budget, DNS and certificate issuance, final-image acceptance, public smoke tests, telemetry and human production approval |
+| Unverified | Student subscription eligibility for this configuration, real OIDC exchange and RBAC, Azure VM Agent execution, public TLS renewal, restore rehearsal and New Relic ingestion |
 
-```bash
-cd ~/Desktop/Facultad/IngSis/Grupo11
-for repo in auth-service printscript-service snippet-service printscript-ui snippet-infrastructure asset-service
-do
-  git -C "$repo" fetch origin
-  git -C "$repo" status -sb
-done
-cd snippet-infrastructure
-gh pr checks 3 --repo IngSis26-G14/snippet-infrastructure
-```
-
-Expect no modified files and a green Check deployment. Review each draft in order, including migrations and the acceptance diff. Freeze unrelated pushes. Require CI on dev and the default branch. Only after explicit approval mark ready and merge each to dev using GitHub. Wait for CI and Publish image on each application dev commit. Record each **Verified image** digest and source SHA from the job summary. Verify the four package access grants first. Require the infrastructure check and review a separate dev to main infrastructure PR before merging it with approval. Dispatch is restricted to infrastructure main. Production uses the same digests. App default branch publication is unnecessary for promotion.
-
-### Test evidence
+### Coverage and test history
 
 Local Gradle results from 15 December 2026 use all TEST XMLs under build/test-results/test and the top-level counters in build/reports/jacoco/test/jacocoTestReport.xml. These precede the disconnect fix. Each subsequent backend PR ran Gradle check and enforced coverage in CI.
 
@@ -45,33 +33,52 @@ Local Gradle results from 15 December 2026 use all TEST XMLs under build/test-re
 - The UI image makes the default JSON readable. CI renders only domain, clientId and audience with mode 0644, overriding restrictive umasks. Swarm mounts it as 0444. Runtime settings override public build defaults. The build allowlists omit local credentials. None of the four local Cypress username or password values matched the rebuilt dist files. Use BuildKit secret mounts for private Gradle dependencies. Historical example database values must be treated as public. Rotate any reused passwords with the real database roles during backed-up maintenance.
 - Infrastructure CI compiled the Azure Bicep template, syntax-checked scripts, ran five offline configuration tests, rendered both Swarm configurations, exercised invalid inputs and the Nginx stderr filter, passed all three Vector tests and checked the downloaded Java agent twice. It started the proxy in a disposable single-node Swarm, checked ACME webroot and 308 redirect and verified a changed TLS certificate fingerprint after running the actual reload hook.
 - [Run 49485535940](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49485535940) caught an unsupported node update using self. Bootstrap and hooks now resolve the real node ID. [Run 49485729077](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49485729077) hit Maven HTTP 429. The installer now tries the official vendor endpoint with a Maven fallback, always checks the same SHA and CI avoids duplicate push and PR jobs.
-- No developer-machine Docker socket or Electron retry. Keep macOS protections intact. Stop on any new security alert and record the command and time. [Host checks](HOST-CHECKLIST.md) cover optional local verification. Hosted checks are separate from the local stack.
 
 ## Operator actions in order
 
-Start a separate clean checkout on the admin machine after approved integration. The existing local working copies can stay on their feature branches.
+Use a trusted admin workstation with Bash, Git, GitHub CLI, Azure CLI with Bicep, jq, Python 3.9+ and SSH. Keep tracing off. Run each block only after its prerequisites, stopping on any failed command or unexpected output. Preserve the existing local stacks. Stop on any macOS security warning. Keep identities, keys, database contents and certificates independent.
+
+### 1. Check access, providers and cost without creating resources
+
+An authorized maintainer must review and merge #5 via main protection before using the new release workflow. Confirm the required validate job has passed on the intended revision. Use a fresh checkout after approval.
 
 ```bash
-gh repo clone IngSis26-G14/snippet-infrastructure snippet-release-admin -- --branch main --single-branch
+REPO=IngSis26-G14/snippet-infrastructure
+gh repo clone "$REPO" snippet-release-admin -- --branch main --single-branch
 cd snippet-release-admin
-git log -1 --format='%H %s'
+REV=$(git rev-parse HEAD)
+test "$REV" = "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)"
+gh api "repos/$REPO/branches/main" --jq '[.protected,.protection.required_status_checks.contexts]'
+python3 -B deploy/azure/policy.py audit
+jq . deploy/manifest.json
+az login --output none
+az account list --query "[?name=='Azure for Students'].{subscription:id,tenant:tenantId,state:state}" -o table
+export SUB='REPLACE_APPROVED_SUBSCRIPTION_UUID' REGION='REPLACE_REGION'
+az account show --subscription "$SUB" --query '{name:name,state:state,tenant:tenantId}'
+for provider in Microsoft.Compute Microsoft.Network Microsoft.ManagedIdentity Microsoft.Resources Microsoft.Authorization
+do
+  az provider show --subscription "$SUB" --namespace "$provider" --query '[namespace,registrationState]' -o tsv
+done
+az provider show --subscription "$SUB" -n Microsoft.Compute --query "resourceTypes[?resourceType=='virtualMachines/runCommands'].{locations:locations,versions:apiVersions}"
+az rest --method get --url "https://management.azure.com/subscriptions/$SUB/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" --query 'value[].{allow:actions,except:notActions}'
+az vm list-skus --subscription "$SUB" --location "$REGION" --size Standard_B2ms --all -o table
+az vm list-usage --subscription "$SUB" --location "$REGION" -o table
 ```
 
-Verify that this is the approved main revision. Stop on a failed command or an unexpected environment.
+Expect the approved main SHA, protected true with validate, an Enabled Students subscription and access to the necessary services. Check that the VM and child command APIs support 2025-04-01. Check provider registration where required. Inspect Azure portal → Subscriptions → Access control (IAM) → View my access and Policy for deny assignments, inherited scopes, permitted regions and VM restrictions. The permissions query alone cannot prove effective access. Ask the subscription administrator to resolve missing providers or rights. Do not change the spending limit or subscription. A directory administrator may need to permit managed identity creation and federation. See [the operator versus deployment permissions](DEPLOYMENT.md).
 
-### 1. Approve a budget and reserve two names
+### 2. Approve a budget and reserve two names
 
-Use a trusted admin workstation with Bash, Python 3.9+, Azure CLI with Bicep, SSH and GitHub CLI. Work from an approved infrastructure main checkout after the reviews above. Verify the active subscription ID against the Azure portal, available credits, region, SKU quota, OS disk cost, two Standard public IPs, egress and storage. No size is guaranteed free. Start by pricing Standard_B2ms, then size from measured memory and CPU headroom. Use an allowed region and a compatible AMD64 SKU available there. Do not change billing, subscription or limits. If hosts already exist, verify their isolation and omit provisioning.
+Verify the active subscription ID against the Azure portal, available credits, region, SKU quota, OS disk cost, two Standard public IPs, egress and storage. No size is guaranteed free. Start by pricing Standard_B2ms, then size from measured memory and CPU headroom. Use an allowed region and a compatible AMD64 SKU available there. Do not change billing, subscription or limits. If hosts already exist, verify their isolation and omit provisioning.
 
 Sign in to [DuckDNS](https://www.duckdns.org/) and reserve two distinct unused labels. Never log its token. Run the following for dev and repeat with prod, using a separate key, address and DNS label. Set SUB, REGION, ADMIN_IP and DOMAIN to the approved subscription UUID, Azure location code, administrator's current public IPv4 and full environment hostname. Replace example values before use.
 
 ```bash
 export DEPLOY_ENV=dev
-export SUB='REPLACE_UUID' REGION='REPLACE_REGION' ADMIN_IP='REPLACE_IPV4'
+export ADMIN_IP='REPLACE_IPV4'
 export DOMAIN='REPLACE_LABEL.duckdns.org'
 KEY="$HOME/.ssh/snippet-$DEPLOY_ENV"
 test -e "$KEY" || ssh-keygen -t ed25519 -f "$KEY"
-az login --output none
 az account show --subscription "$SUB" --query name -o tsv
 az vm list-skus --subscription "$SUB" --location "$REGION" --size Standard_B2ms --all -o table
 az bicep build --file deploy/azure/manager.bicep --stdout >/dev/null
@@ -92,7 +99,71 @@ python3 deploy/azure/duckdns.py "$DOMAIN" "$IP"
 
 Expect “DNS matches” with just the corresponding IPv4. Confirm via an independent resolver. Clear stale AAAA records before issuance. The [DuckDNS update](https://www.duckdns.org/spec.jsp) prompts privately and uses HTTPS. Static addresses do not need a recurring token job. Verify the new host SSH fingerprint through a trusted Azure console before accepting it.
 
-### 2. Bootstrap each approved host
+### 3. Protect GitHub and configure federated trust
+
+In Settings → Environments inspect acceptance, dev and prod. For each use Selected branches and tags with exactly one **branch** named main. Remove other patterns including tags. Deselect Allow administrators to bypass configured protection rules. On prod enable Required reviewers, select a specific authorized individual other than the dispatcher, check Prevent self-review and save. A team alone cannot pass the independent reviewer ID check. Keep empty runner groups disabled. The release rechecks the settings through the API. If a required field is unavailable, stop and inspect the GitHub settings and API version.
+
+```bash
+python3 -B deploy/azure/policy.py audit
+gh api "repos/$REPO/actions/oidc/customization/sub"
+OWNER_ID=$(gh api "repos/$REPO" --jq .owner.id)
+REPO_ID=$(gh api "repos/$REPO" --jq .id)
+python3 -B deploy/azure/trust.py template
+python3 -B deploy/azure/trust.py subject "$DEPLOY_ENV" "$OWNER_ID" "$REPO_ID"
+```
+
+Expect main-only=True and admin-bypass=False for all three. PROD also needs individual-reviewers ≥ 1 and prevent-self-review=True. Record the existing [repository subject template](https://docs.github.com/en/rest/actions/oidc#set-the-customization-template-for-an-oidc-subject-claim-for-a-repository) and check other consumers before an authorized repository administrator changes it. This affects every OIDC workflow in the repository. The following is a **one-time administrator change** after approval.
+
+```bash
+python3 -B deploy/azure/trust.py template | gh api --method PUT "repos/$REPO/actions/oidc/customization/sub" --input -
+gh api "repos/$REPO/actions/oidc/customization/sub" --jq '[.use_default,.include_claim_keys]'
+```
+
+Expect false with the same ordered keys. Confirm the standard GitHub issuer is in use. The two exact subjects include environment, repository and owner IDs, manual dispatch on main, both workflow paths and hosted execution. If the organization overrides the issuer or rejects these claim keys, have the administrator reconcile the trust model before proceeding. Never fall back to an unrestricted repository subject.
+
+### 4. Create the two Azure deployment identities
+
+Run from the administration checkout after approved VM creation. Repeat once with DEPLOY_ENV=dev and once with DEPLOY_ENV=prod. Keep SUB, REGION, OWNER_ID and REPO_ID from above. Confirm the exact VM, VM agent and group before any write. Names are fixed by the template.
+
+```bash
+RG="rg-snippet-$DEPLOY_ENV"
+VM="snippet-$DEPLOY_ENV"
+MI="mi-snippet-release-$DEPLOY_ENV"
+VM_SCOPE=$(az vm show --subscription "$SUB" -g "$RG" -n "$VM" --query id -o tsv)
+VM_ID=$(az vm show --subscription "$SUB" -g "$RG" -n "$VM" --query vmId -o tsv)
+TENANT=$(az account show --subscription "$SUB" --query tenantId -o tsv)
+az vm show --subscription "$SUB" -g "$RG" -n "$VM" --query '{name:name,id:id,vmId:vmId,tags:tags}'
+az vm get-instance-view --subscription "$SUB" -g "$RG" -n "$VM" --query 'instanceView.vmAgent.statuses[].displayStatus'
+az rest --method get --url "https://management.azure.com/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Authorization/permissions?api-version=2022-04-01" --query 'value[].{allow:actions,except:notActions}'
+az identity list --subscription "$SUB" -g "$RG" --query '[].name' -o tsv
+SUBJECT=$(python3 -B deploy/azure/trust.py subject "$DEPLOY_ENV" "$OWNER_ID" "$REPO_ID")
+ROLE_JSON=$(mktemp)
+python3 -B deploy/azure/trust.py role "$DEPLOY_ENV" "$SUB" > "$ROLE_JSON"
+cat "$ROLE_JSON"
+```
+
+Expect a Ready guest agent, the exact VM resource ID under this group and application=snippet-searcher and environment tags. Require only the three reviewed Compute operations. **After explicit identity and IAM approval** have the authorized operator create the identity and credential below. If already present, inspect their settings and avoid recreating resources. Never attach this identity to a VM.
+
+```bash
+az identity create --subscription "$SUB" -g "$RG" -n "$MI" -l "$REGION" --output none
+CLIENT=$(az identity show --subscription "$SUB" -g "$RG" -n "$MI" --query clientId -o tsv)
+PRINCIPAL=$(az identity show --subscription "$SUB" -g "$RG" -n "$MI" --query principalId -o tsv)
+az identity federated-credential create --subscription "$SUB" -g "$RG" --identity-name "$MI" --name "github-$DEPLOY_ENV" --issuer https://token.actions.githubusercontent.com --subject "$SUBJECT" --audiences api://AzureADTokenExchange --output none
+az identity federated-credential list --subscription "$SUB" -g "$RG" --identity-name "$MI" --query '[].{issuer:issuer,subject:subject,audiences:audiences}'
+```
+
+Expect exactly one matching trust entry. After propagation the authorized RBAC administrator creates the custom role scoped for assignment within this group and grants it on the **single VM**. Keep the role definition ID and principal ID in the private operations record.
+
+```bash
+ROLE_ID=$(az role definition create --subscription "$SUB" --role-definition "$ROLE_JSON" --query id -o tsv)
+test -n "$ROLE_ID" && test -n "$PRINCIPAL" && test -n "$VM_SCOPE"
+az role assignment create --subscription "$SUB" --assignee-object-id "$PRINCIPAL" --assignee-principal-type ServicePrincipal --role "$ROLE_ID" --scope "$VM_SCOPE" --output none
+az role assignment list --subscription "$SUB" --assignee "$PRINCIPAL" --all --fill-principal-name false --query '[].{role:roleDefinitionName,scope:scope}' -o table
+```
+
+Confirm a single grant on the intended VM and no inherited broad access, opposite-environment access or extra federation. Check directory group membership and effective access in IAM. An operator with restricted directory read can use the portal or a tenant administrator. Do not expand the Actions role to troubleshoot provisioning or account visibility.
+
+### 5. Bootstrap the VM, certificates, telemetry and GHCR
 
 Send only the approved tracked tree. Record the exact SHA. Run commands one at a time and stop on any failure. Use a fresh destination for each revision. The SSH host name should be snippet-dev or snippet-prod.
 
@@ -108,6 +179,7 @@ On that VM set DEPLOY_ENV, DOMAIN and REV again to the matching values. Use the 
 cd "$HOME/release-$REV"
 sudo bash deploy/azure/host.sh "$DEPLOY_ENV"
 sudo docker node ls
+systemctl is-active walinuxagent
 sudo certbot certonly --standalone --cert-name "$DOMAIN" -d "$DOMAIN"
 sudo bash observability/install-agent.sh
 bash observability/install-agent.sh --verify
@@ -136,52 +208,65 @@ sudo docker secret ls --format '{{.Name}}'
 
 Require five environment-prefixed entries including nr_apm_1 and nr_log_1. Existing PostgreSQL volumes retain role passwords. Preserve manager disks and test encrypted backups and restore in isolation before updates. Named volumes hold both PostgreSQL databases, Redis AOF and Azurite blobs on each independent manager. A single VM per environment permits downtime and is not high availability.
 
-### 3. Configure identity, registry and runners
+### 6. Authenticate package pulls and configure the environments
+
+On each manager use a separate short-lived, read-only [GHCR credential](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) for an approved account with package read access only. With classic PAT authentication select read:packages and authorize SSO if required. Prefer a configured credential helper. Without one, Docker stores a reversible value in root's config. Keep /root/.docker mode 0700 and its config 0600 and rotate before expiry. The manager is a privileged trust boundary. Swarm also retains registry authorization for service pulls. The following commands run **over the administrator's SSH session** in the approved checkout, never through Azure commands. Set GHCR_USER to the login name. Enter the token only at Docker's interactive password prompt.
+
+```bash
+sudo -H docker login ghcr.io --username "$GHCR_USER"
+sudo chmod 0600 /root/.docker/config.json
+while read -r image; do
+  sudo -H docker pull --platform linux/amd64 "$image" || break
+  sudo -H docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image"
+done < <(jq -r 'to_entries[] | select(.key | endswith("_IMAGE")) | .value' deploy/manifest.json)
+```
+
+Require all four pulls and linux/amd64 with the published revisions. Compare the UI revision with the manifest. Keep tokens out of command lines, Git, current shell variables, Azure Run Command and job outputs. No credential is copied from a manager to GitHub.
+
+For hosted acceptance use a separate package-read account or narrowly entitled credential. In Settings → Environments → acceptance create GHCR_USER as a variable and GHCR_READ as a secret. The workflow checks the pair and logs Docker out before running Cypress. If package owners have separately approved and verified GITHUB_TOKEN access, omit both. Consider the [fork access risk of a public repository](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) before granting it access to restricted packages. A read-only audit warning does not validate a release. Actual image pulls are mandatory.
 
 1. Create separate Auth0 SPAs and isolated API audiences for acceptance, DEV and PROD using approved tenants. Use the existing database connection and the approved Post Login action for each. Mirror the established access-token claims under AUTH0_CLAIMS_NAMESPACE with no trailing slash. Require /user as Boolean true for authorized users, /email and /name as strings, plus sub, correct issuer and audience. Do not grant a role to every login. Use only dedicated Owner and Reader credentials for acceptance. Confirm API consent and that Reader's login is its email.
 2. In each SPA's Settings enter its origin as both Allowed Callback URLs and Allowed Web Origins. Use https:// followed by that environment's DuckDNS hostname. Allowed Logout URLs must include the same origin plus /login. Only the acceptance SPA needs http://localhost:3000 and http://localhost:3100 plus each /login return URL. Preserve the existing development SPA.
-3. In GitHub Packages grant the PrintScript service access to the published 1.1.5 libraries and grant infrastructure Actions read access to all four image packages. In the UI repository set public Actions variables AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_AUDIENCE before image publication. Use public defaults only.
-4. In infrastructure Settings → Environments create acceptance, dev and prod, restricted to main. Require an independent reviewer and prevent self-review on prod. Disable administrative bypass. The release checks the [reviewer rule](https://docs.github.com/en/rest/deployments/environments) before requesting PROD. With one developer arrange an authorized independent reviewer. If the plan or organization cannot enforce protection, keep PROD blocked.
-5. Create two [restricted runner groups](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access), one per environment. Allow only this private repository and its reviewed `IngSis26-G14/snippet-infrastructure/.github/workflows/deploy.yml@refs/heads/main`. Docker control is equivalent to privileged host access. Do not register unrestricted manager runners or allow pull request jobs. If workflow restrictions are unavailable, leave deployments disabled.
 
-| Scope | Variables | Secrets |
+Set these **environment** variables and secrets, keeping dev and prod values separate. Back on the admin workstation, use the matching SUB, TENANT, CLIENT, VM_ID and DOMAIN for the VM just checked. Use lowercase UUIDs. VM_ID is the immutable UUID, distinct from VM_SCOPE.
+
+```bash
+gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --env "$DEPLOY_ENV" --body "$SUB"
+gh variable set AZURE_TENANT_ID --repo "$REPO" --env "$DEPLOY_ENV" --body "$TENANT"
+gh variable set AZURE_CLIENT_ID --repo "$REPO" --env "$DEPLOY_ENV" --body "$CLIENT"
+gh variable set AZURE_VM_ID --repo "$REPO" --env "$DEPLOY_ENV" --body "$VM_ID"
+gh variable set DOMAIN --repo "$REPO" --env "$DEPLOY_ENV" --body "$DOMAIN"
+```
+
+| Environment | Additional variables | Secrets |
 | --- | --- | --- |
-| Each environment | AUTH0_ISSUER_URI=https://tenant-host/ with trailing slash, AUTH0_CLIENT_ID, AUTH0_AUDIENCE, AUTH0_CLAIMS_NAMESPACE, EXPECTED_ENGINE_VERSION=1.1.5 | Separate credentials below |
-| acceptance | AUTH0_DOMAIN equal to the issuer hostname | UI_CONTENTS_READ scoped to read UI contents, AUTH0_USERNAME, AUTH0_PASSWORD, AUTH0_READER_USERNAME, AUTH0_READER_PASSWORD |
-| dev and prod | DOMAIN, SECRET_REVISION=1, ENABLE_NEW_RELIC=true, NR_REGION=us or eu, numeric NR_ACCOUNT, NR_REVISION=1 | Keep all service and ingest secrets on the manager |
+| All three | AUTH0_ISSUER_URI including https and trailing slash, AUTH0_CLIENT_ID, AUTH0_AUDIENCE, AUTH0_CLAIMS_NAMESPACE | No Auth0 management secret |
+| acceptance | AUTH0_DOMAIN equal to issuer hostname, GHCR_USER for the protected package login | AUTH0_USERNAME, AUTH0_PASSWORD, AUTH0_READER_USERNAME, AUTH0_READER_PASSWORD, GHCR_READ |
+| dev and prod | SECRET_REVISION=1, ENABLE_NEW_RELIC=true, NR_REGION=us or eu, numeric NR_ACCOUNT, NR_REVISION=1 | No Azure, SSH, GHCR or New Relic secret in Actions |
 
-On each VM use the snippet-runner user created by [Docker bootstrap](https://docs.docker.com/engine/install/ubuntu/). Sign in to GHCR with a dedicated read:packages token at the password prompt. Keep its Docker configuration private. Use the Linux x64 download URL, SHA-256 and short-lived registration token displayed under organization Settings → Actions → Runners → New self-hosted runner. Set RUNNER_URL, RUNNER_SHA256, RUNNER_GROUP, GHCR_USER and DEPLOY_ENV inside the runner shell. Enter the registration token interactively.
+Use Settings → Environments → the matching environment → Add environment secret or variable. Keep unknown values unset until verified. No UI_CONTENTS_READ token is needed. The reviewed manifest is the single source of expected engine version. Repeat steps 2–6 with the other environment before requesting promotion. The repository-wide OIDC template is set only once.
+
+### 7. Run final-image acceptance and DEV
+
+Only after release authorization, from the approved main checkout, verify policy and dispatch the manual workflow. The dispatch accepts only the promotion flag. A manifest change needs its own reviewed PR.
 
 ```bash
-sudo -iu snippet-runner
-umask 077
-docker login ghcr.io --username "$GHCR_USER"
-mkdir -p actions-runner && cd actions-runner
-curl -fL "$RUNNER_URL" -o runner.tar.gz
-printf '%s  runner.tar.gz\n' "$RUNNER_SHA256" | sha256sum -c -
-tar xzf runner.tar.gz
-./config.sh --url https://github.com/IngSis26-G14 --runnergroup "$RUNNER_GROUP" --name "snippet-$DEPLOY_ENV" --labels "snippet-$DEPLOY_ENV"
-exit
-sudo bash -c 'cd /home/snippet-runner/actions-runner && ./svc.sh install snippet-runner && ./svc.sh start && ./svc.sh status'
+python3 -B deploy/azure/policy.py audit
+test "$(git rev-parse HEAD)" = "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)"
+gh workflow run release.yml --repo "$REPO" --ref main -f promote=false
+gh run list --repo "$REPO" --workflow release.yml --limit 3 --json databaseId,headSha,status,createdAt
 ```
 
-The runner must show Online and Idle with Linux, X64 and only its matching custom label. Confirm separate package access by pulling one reviewed digest under each runner account. Keep SSH keys outside Actions.
-
-### 4. Release DEV
-
-From approved infrastructure main set UI_REVISION to the full published UI dev SHA. Set UI_IMAGE, AUTH_IMAGE, SNIPPET_IMAGE and PRINTSCRIPT_IMAGE to the four verified references, including **ghcr.io/ingsis26-g14/**, package name and @sha256 with all 64 hex digits. Expected packages are printscript-ui, auth-service, snippetservice and printscript-service. Reject tags. Compare the summaries with the intended dev commits and save the previous known-good manifest first.
+Use the matching databaseId as RUN_ID. Check the head SHA against REV.
 
 ```bash
-REPO=IngSis26-G14/snippet-infrastructure
-release=(gh workflow run release.yml --repo "$REPO" --ref main -f "ui=$UI_IMAGE" -f "ui_revision=$UI_REVISION" -f "auth=$AUTH_IMAGE" -f "snippet=$SNIPPET_IMAGE" -f "printscript=$PRINTSCRIPT_IMAGE")
-"${release[@]}" -f promote=false
-gh run list --repo "$REPO" --workflow release.yml --limit 3
 gh run watch "$RUN_ID" --repo "$REPO" --exit-status
+gh run view "$RUN_ID" --repo "$REPO" --json jobs --jq '.jobs[] | [.name,.conclusion]'
 ```
 
-Set RUN_ID from the matching dispatch in the list before watching. Require validate, all 13 real Cypress cases on the hosted disposable stack and DEV success. PROD should be skipped. The release rejects an unrelated UI revision, missing cases, failed, pending or skipped tests, rolled-back services, mismatched images, wrong engine, failed TLS, wrong public settings or anonymous API access. CI checks application image labels and linux/amd64 after publishing. No rebuild occurs on the manager. Check public DNS from outside Azure as the deployment smoke test resolves the manager locally.
+Expect validate, acceptance and dev / deploy success with prod skipped. Confirm protected routes 3/3, home 3/3, add 2/2 and detail 5/5. Capture the step summary with SHA, digests and release ID. Confirm OIDC login to the intended identity and the exact target VM. Hosted CI alone cannot establish Azure connectivity. Use an independent external resolver and browser for the public probes below.
 
-### 5. Verify each running environment
+### 8. Verify each running environment
 
 On the matching VM from the approved checkout after first deployment run the following. The [Certbot switch to webroot](https://eff-certbot.readthedocs.io/en/stable/using.html) lets Nginx keep port 80 while renewal serves challenges. The hook validates configuration, checks the lineage and reloads the running proxy.
 
@@ -200,7 +285,7 @@ systemctl is-active certbot.timer
 
 Expect 11 long-running services at 1/1 including Vector, redis-init Complete, only gateway ports 80 and 443, 308 to HTTPS, UP, the SPA root, 401, successful simulated renewal and active timer. Repeat web checks externally. On DEV use dedicated test accounts with disposable data. Verify both logout locations and account switching, Reader denial and revocation, the new version fields and saved lint diagnostics, invalid source diagnostics, file replacement, both downloads, live WSS output, two sequential prompts, cancellation, saved tests and automatic rule reprocessing. Keep destructive scenarios off PROD.
 
-### 6. Verify New Relic ingestion
+### 9. Verify New Relic ingestion
 
 Check APM for auth-service-dev, snippet-service-dev and printscript-service-dev. In each service check JVM heap, garbage collection, request rate and error rate. Follow a real Snippet to Auth or PrintScript trace. Generate an anonymous denial, authorized creation and edit, execution and asynchronous analysis. In Query Builder use the matching account and time window. Repeat with prod suffix and environment after approval. No ingest keys are needed in queries.
 
@@ -222,11 +307,27 @@ SELECT count(*) FROM Log WHERE environment = 'dev' AND (request_uri IS NOT NULL 
 
 Expect transactions for three services, a trace crossing service boundaries and filtered events from proxy-dev and the exercised services. A quiet error stream can legitimately be empty. Compare a known number of denied requests with logs. The last query should return zero. Inspect field names and a small sanitized sample in the console for unexpected values. Do not export raw logs. Agent log forwarding is disabled, Vector alone forwards allowlisted Logback and Nginx events. UDP and Unix datagrams can drop events during restarts. Retries can duplicate events. The supplied Asset image has no verified agent or secure logging interface. Its own logs stay local. Check storage via real uploads, downloads and upstream traces. Never attest to ingestion from a filter test alone.
 
-### 7. Production decision and recovery
+### 10. Production approval and recovery
 
-After reviewing backups, the DEV smoke results, the acceptance record and actual telemetry, obtain explicit authorization to request promotion. With the **same** manifest and infrastructure revision run `"${release[@]}" -f promote=true` from the administration shell. This reruns acceptance and DEV before waiting for the protected prod job. Require an independent human to approve that exact run. Repeat sections 5 and 6 on PROD and retain the deployment summary and certificate expiry. No prod run has been initiated.
+After DEV, record the approved main SHA, manifest, configuration revisions, image digests, backups, restore evidence, HTTPS, telemetry and acceptance results. Obtain explicit production authorization. Confirm main is unchanged and dispatch with the same approved manifest. This runs acceptance and DEV again before the protected production job.
 
-If an update fails, stop promotion. Inspect `sudo docker stack services "snippet_$DEPLOY_ENV"` and `sudo docker service ps "snippet_${DEPLOY_ENV}_snippet-service"`. Preserve the failing release ID and sanitized states. Automatic rollback applies to individual services. A failed smoke check does not undo database migrations. Review schema compatibility and restore evidence before redeploying the prior recorded digests, UI revision, approved infrastructure and secret revisions with a fresh run ID. Revert incompatible infrastructure via a reviewed PR. Use the same approval process for PROD recovery. Never remove volumes or reuse DEV credentials.
+```bash
+test "$REV" = "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)"
+gh workflow run release.yml --repo "$REPO" --ref main -f promote=true
+gh run list --repo "$REPO" --workflow release.yml --limit 3
+```
+
+Require an independent configured reviewer to inspect that run and approve only prod in Review deployments. Do not bypass. Watch the new RUN_ID as in step 7. Confirm all jobs succeeded. Repeat steps 8 and 9 for PROD and retain sanitized evidence. Never run destructive test cases on PROD.
+
+If a job fails, stop promotion. Check the command from the authorized admin workstation with the matching VM_SCOPE. This query avoids displaying script bodies, command output and error streams.
+
+```bash
+az rest --method get --url "https://management.azure.com$VM_SCOPE/runCommands/snippet-release?api-version=2025-04-01&\$expand=instanceView" --query '{provisioning:properties.provisioningState,execution:properties.instanceView.executionState,exit:properties.instanceView.exitCode,ended:properties.instanceView.endTime}'
+```
+
+On the matching host use `sudo docker stack services "snippet_$DEPLOY_ENV"` and `sudo docker service ps "snippet_${DEPLOY_ENV}_snippet-service"`. A timed-out or canceled workflow may leave the guest running. Wait for a terminal result and inspect actual service digests. Never resubmit on unknown state. A previous receipt cannot pass a fresh dispatch. Inspect manager-local logs privately if needed. Check provisioning failures against Linux guest agent health, exact federation claims, scoped RBAC, registry credentials and GitHub connectivity.
+
+Do not delete data or secrets. Check Flyway compatibility before restoring any older release. Individual Swarm updates can roll back while other services remain changed. If necessary, restore the last approved manifest and compatible infrastructure, configuration and secret revisions through a new reviewed main PR. Dispatch a **new** workflow run. Re-running a previous attempt is intentionally rejected. The same DEV checks and independent approval apply to PROD rollback. If no known-good release exists, keep the environment isolated and repair forward after review.
 
 ## Assignment acceptance matrix
 
@@ -242,7 +343,7 @@ If an update fails, stop promotion. Inspect `sudo docker stack services "snippet
 | New parser release | Engine discovery and validation ledger distinct from lint | Published version discovery previously exercised. Changed semantics simulated by regression tests. Keep engine 1.1.5 |
 | Monitoring and logging | Agent, filtered Java and Nginx events, trace and error configuration | Checksum and Vector tests passed. Real ingestion and Asset visibility remain limited as above |
 | Two environments, Swarm and TLS | Template, DNS utility, proxy, renewal hook, persistent volumes | CI exercised a disposable Swarm and temporary certificate. Azure, public DNS, Let's Encrypt and renewal timer remain pending |
-| Release and rollback | Protected promotion using four immutable references | Draft checks only. Actual image publication, hosted acceptance, manager deployments, restore rehearsal and production approval remain pending |
+| Release and rollback | Protected promotion using four immutable references | Four published references locked. Final-image acceptance, hosted OIDC, manager deployments, restore rehearsal and production approval remain pending |
 
 ## Important sequences
 

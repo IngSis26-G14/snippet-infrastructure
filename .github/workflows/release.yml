@@ -83,13 +83,25 @@ jobs:
           git diff --exit-code HEAD -- cypress/
           test -z "$(git ls-files --others -- cypress/)"
           npx --no-install cypress verify
+      - name: Require a matching GHCR username for an environment credential
+        env:
+          GHCR_USER: ${{ vars.GHCR_USER }}
+          HAS_GHCR_READ: ${{ secrets.GHCR_READ != '' }}
+        run: |
+          if [[ "$HAS_GHCR_READ" == true ]]; then
+            test -n "$GHCR_USER"
+          else
+            test -z "$GHCR_USER"
+          fi
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          username: ${{ vars.GHCR_USER || github.actor }}
+          password: ${{ secrets.GHCR_READ || secrets.GITHUB_TOKEN }}
       - name: Start isolated services
-        run: deploy/acceptance.sh
+        run: |
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          deploy/acceptance.sh
         env:
           DEPLOY_ENV: dev
           DOMAIN: acceptance.example.org
