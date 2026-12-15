@@ -30,9 +30,14 @@ jobs:
           persist-credentials: false
       - name: Check environment and deploy immutable artifacts
         run: |
-          [[ "$DOMAIN" =~ ^[a-z0-9][a-z0-9-]*\.duckdns\.org$ ]]
+          [[ "$DOMAIN" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.duckdns\.org$ ]]
           [[ "$ENABLE_NEW_RELIC" == true ]]
           deploy/release.sh deploy
+          {
+            printf 'Verified %s release %s on %s\n\n' "$DEPLOY_ENV" "$RELEASE_ID" "$DOMAIN"
+            printf -- '- %s\n' "$UI_IMAGE" "$AUTH_IMAGE" "$SNIPPET_IMAGE" "$PRINTSCRIPT_IMAGE"
+            printf 'Engine %s, application secrets revision %s, telemetry revision %s\n' "$EXPECTED_ENGINE_VERSION" "$SECRET_REVISION" "$NR_REVISION"
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
           RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           DEPLOY_ENV: ${{ inputs.environment }}

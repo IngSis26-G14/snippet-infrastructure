@@ -21,7 +21,7 @@ def main():
     parser.add_argument("ip", type=ipaddress.IPv4Address)
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*\.duckdns\.org", args.domain):
+    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.duckdns\.org", args.domain):
         parser.error("Expected one DuckDNS subdomain")
     if not args.ip.is_global or args.ip.is_multicast:
         parser.error("A public unicast IP is required")

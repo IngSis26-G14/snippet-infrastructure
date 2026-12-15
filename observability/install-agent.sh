@@ -12,9 +12,12 @@ version=9.5.0
 work=$(mktemp -d)
 trap 'rm -f "$work/newrelic.jar"; rmdir "$work"' EXIT
 cd "$work"
-curl --proto '=https' --fail --silent --show-error --retry 3 --max-time 180 \
-  "https://repo1.maven.org/maven2/com/newrelic/agent/java/newrelic-agent/$version/newrelic-agent-$version.jar" \
-  --output newrelic.jar
+jar="newrelic-agent-$version.jar"
+download=(curl --proto '=https' --fail --silent --show-error --retry 2 --max-time 180 --output newrelic.jar)
+if ! "${download[@]}" "https://download.newrelic.com/newrelic/java-agent/newrelic-agent/$version/$jar"; then
+  "${download[@]}" "https://repo1.maven.org/maven2/com/newrelic/agent/java/newrelic-agent/$version/$jar"
+fi
+# A digest mismatch always stops installation, even when another source is available.
 sha256sum --check "$dir/agent.sha256"
 install -d -m 0755 "$target"
 install -m 0444 newrelic.jar "$target/.newrelic.jar.next"

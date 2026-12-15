@@ -13,7 +13,8 @@ Inspect calls to it from Snippet through APM.
    the key in the release manifest, shell command line, Git or Docker image.
 2. Run `sudo bash observability/install-agent.sh` for
    [Java agent 9.5.0](https://github.com/newrelic/newrelic-java-agent/releases/tag/v9.5.0).
-   The Maven Central download must match [agent.sha256](agent.sha256),
+   The [New Relic download](https://download.newrelic.com/newrelic/java-agent/newrelic-agent/9.5.0/)
+   or Maven Central fallback must match [agent.sha256](agent.sha256),
    sourced from the [pinned Paketo metadata](https://github.com/paketo-buildpacks/new-relic/blob/923c0a1987defcf6dc0c906000a5154611e04301/buildpack.toml).
    Run `bash observability/install-agent.sh --verify` on both hosts. The
    deploy script repeats verification before updating a monitored stack.

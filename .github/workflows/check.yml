@@ -1,5 +1,8 @@
 name: Check deployment
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
 permissions:
   contents: read
 jobs:

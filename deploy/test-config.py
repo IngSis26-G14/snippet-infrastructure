@@ -5,6 +5,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from azure import duckdns
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,6 +54,26 @@ class ConfigTest(unittest.TestCase):
             ], cwd=self.path, env={"PATH": ""}, text=True)
             self.assertIn("rg-snippet-" + env, output)
             self.assertIn("Plan only", output)
+
+    def test_dns_requires_exact_address(self):
+        host, ip = "snippet-dev.duckdns.org", "8.8.8.8"
+        records = [(None, None, None, None, (ip, 443))]
+        with patch.object(sys, "argv", ["duckdns.py", host, ip]), \
+                patch.object(duckdns.socket, "getaddrinfo", return_value=records) as lookup:
+            duckdns.main()
+            lookup.assert_called_once_with(host, 443)
+            records.append((None, None, None, None, ("::1", 443)))
+            with self.assertRaisesRegex(SystemExit, "DNS not ready"):
+                duckdns.main()
+
+    def test_no_dns_update_for_wrong_zone_or_private_ip(self):
+        for domain, ip in [("x.duckdns.org.invalid", "8.8.8.8"), ("dev.duckdns.org", "10.0.0.1")]:
+            with patch.object(sys, "argv", ["duckdns.py", domain, ip, "--update"]), \
+                    patch.object(sys, "stderr"), patch.object(duckdns.getpass, "getpass") as prompt:
+                with self.assertRaises(SystemExit) as raised:
+                    duckdns.main()
+                self.assertEqual(raised.exception.code, 2)
+                prompt.assert_not_called()
 
 
 if __name__ == "__main__":
