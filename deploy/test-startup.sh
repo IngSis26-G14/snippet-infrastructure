@@ -48,7 +48,7 @@ deadline=$((SECONDS + 480))
 while (( SECONDS < deadline )); do
   state=$(docker service inspect --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}' "$broken")
   case "$state" in
-    updating|rollback_started) ;;
+    ''|updating|rollback_started) ;;
     rollback_completed) break ;;
     *) echo "Unexpected update status $state"; exit 1 ;;
   esac
@@ -57,8 +57,39 @@ done
 [[ $state == rollback_completed ]]
 [[ $(healthy_container "$slow" "$IMAGE") == "$first" ]]
 echo 'Delayed HTTP startup succeeded after 125 seconds without replacing the task'
-restored=$(healthy_container "$broken" "$IMAGE")
-[[ $restored != "$initial" ]]
-docker service ps --no-trunc --format '{{.Error}}' "$broken" | grep -i unhealthy >/dev/null
-docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$restored" | grep -Fx 'DELAY=0' >/dev/null
+# Allow the restored task to converge after rollback.
+deadline=$((SECONDS + 90))
+
+until restored=$(healthy_container "$broken" "$IMAGE"); do
+  if (( SECONDS >= deadline )); then
+    echo 'Restored container failed to become healthy'
+    docker service ps --no-trunc "$broken"
+    exit 1
+  fi
+  sleep 3
+done
+
+echo "Initial container: $initial"
+echo "Restored container: $restored"
+
+if [[ $restored == "$initial" ]]; then
+  echo 'Rollback did not create a replacement container'
+  exit 1
+fi
+
+errors=$(docker service ps --no-trunc --format '{{.Error}}' "$broken")
+printf '%s\\n' "$errors"
+
+if ! grep -qi unhealthy <<< "$errors"; then
+  echo 'Expected unhealthy task error not found'
+  exit 1
+fi
+
+envs=$(docker container inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$restored")
+
+if ! grep -Fxq 'DELAY=0' <<< "$envs"; then
+  echo 'Rollback did not restore the original DELAY configuration'
+  exit 1
+fi
+
 echo 'Unhealthy update rolled back automatically to a healthy original configuration'
