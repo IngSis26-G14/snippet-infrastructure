@@ -3,6 +3,7 @@ targetScope = 'resourceGroup'
 @allowed(['dev', 'prod'])
 param environmentName string
 param adminPublicKey string
+param adminUsername string = 'snippetadmin'
 param sshSource string
 param vmSize string = 'Standard_B2ms'
 param location string = resourceGroup().location
@@ -114,13 +115,13 @@ resource manager 'Microsoft.Compute/virtualMachines@2024-07-01' = {
     networkProfile: { networkInterfaces: [{ id: nic.id }] }
     osProfile: {
       computerName: prefix
-      adminUsername: 'snippetadmin'
+      adminUsername: adminUsername
       linuxConfiguration: {
         disablePasswordAuthentication: true
         ssh: {
           publicKeys: [
             {
-              path: '/home/snippetadmin/.ssh/authorized_keys'
+              path: '/home/${adminUsername}/.ssh/authorized_keys'
               keyData: adminPublicKey
             }
           ]

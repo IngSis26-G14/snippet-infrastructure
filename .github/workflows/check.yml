@@ -12,6 +12,9 @@ jobs:
       - run: az bicep build --file deploy/azure/manager.bicep --stdout > /dev/null
       - run: deploy/check.sh
       - run: observability/test.sh
+      - name: Exercise the Swarm proxy and renewal hook on a disposable runner
+        timeout-minutes: 6
+        run: bash deploy/test-gateway.sh
       - name: Verify pinned Java agent binary on a disposable runner
         run: |
           sudo bash observability/install-agent.sh

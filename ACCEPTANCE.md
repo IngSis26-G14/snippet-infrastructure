@@ -1,12 +1,13 @@
 # Acceptance review against f340e64
 
 The original UI commit is f340e642cddf5c4ff2069ac476593190b13ee970.
-The adapted UI revision reviewed here is a5cf7e1dfc2cb1618ca3615a9a8aa26aad03d5cc.
+The adapted suite passed all 13 scenarios on the reported isolated host
+checkpoint at 72946af. The subsequent ef6c473 UI tree retains that suite.
 Its four spec names and 13 test titles are recorded in
 [acceptance-baseline.json](deploy/acceptance-baseline.json). The original
 title spelling is retained for traceability. Trailing spaces are ignored.
-The table records the review of the adaptation. Runtime sign-off still
-requires the [host checklist](HOST-CHECKLIST.md) or hosted acceptance job.
+The table records the review of the adaptation. Each new set of candidate
+images still needs the hosted acceptance job before DEV deployment.
 
 ## Scenario matrix
 

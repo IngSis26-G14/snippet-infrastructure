@@ -1,6 +1,8 @@
 # Snippet Searcher
 
-Start with the [host verification checklist](HOST-CHECKLIST.md) for all runtime checks.
+Start with the [release handoff](REMAINING-ACTIONS.md) for verified results,
+the integration order and deployment steps. The [host checklist](HOST-CHECKLIST.md)
+also covers isolated local testing.
 
 [Acceptance map and verification](ACCEPTANCE.md) · [Azure release runbook](DEPLOYMENT.md) · [New Relic](observability/README.md)
 
@@ -26,7 +28,7 @@ flowchart LR
   Vector -.-> NR[New Relic]
 ```
 
-The dotted log path is optional in Swarm. Java agents send APM separately.
+The release workflow requires the dotted log path in both Swarms. Java agents send APM separately.
 Local Compose uses the pinned university Asset image. The local Asset
 repository is a scaffold without a storage implementation.
 

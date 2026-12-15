@@ -1,4 +1,4 @@
-# Optional New Relic telemetry for the Swarm stack
+# New Relic telemetry for the Swarm release
 
 Use separate ingest license keys on the DEV and PROD managers. The base local
 Compose project stays offline from New Relic. This overlay adds the official
@@ -11,13 +11,12 @@ Inspect calls to it from Snippet through APM.
 1. Select the New Relic account and region. Under **API keys** create an
    Ingest – License key. Record the numeric account ID separately. Do not put
    the key in the release manifest, shell command line, Git or Docker image.
-2. Obtain a pinned [Java agent](https://docs.newrelic.com/docs/apm/agents/java-agent/installation/update-java-agent/)
-   from the New Relic Java install page, verify the artifact against a trusted
-   SHA-256 digest and record both the version and digest with the release.
-   Install the extracted JAR on the single Swarm host with
-   `sudo install -D -m 0444 newrelic.jar /opt/snippet-observability/newrelic.jar`.
-   Check `java -jar /opt/snippet-observability/newrelic.jar -v` and
-   [Java 21 compatibility](https://docs.newrelic.com/docs/apm/agents/java-agent/getting-started/compatibility-requirements-java-agent/).
+2. Run `sudo bash observability/install-agent.sh` for
+   [Java agent 9.5.0](https://github.com/newrelic/newrelic-java-agent/releases/tag/v9.5.0).
+   The Maven Central download must match [agent.sha256](agent.sha256),
+   sourced from the [pinned Paketo metadata](https://github.com/paketo-buildpacks/new-relic/blob/923c0a1987defcf6dc0c906000a5154611e04301/buildpack.toml).
+   Run `bash observability/install-agent.sh --verify` on both hosts. The
+   deploy script repeats verification before updating a monitored stack.
 3. On the DEV manager, from the infrastructure repo, set
    `export DEPLOY_ENV=dev NR_REVISION=1 NR_REGION=us` (or `eu`) and export
    `NR_ACCOUNT` with the numeric account ID. Run `./observability/configure.sh`

@@ -1,5 +1,9 @@
 # Overlay on docker-compose.yml and compose.frontend.yml for an ephemeral CI runner.
 services:
+  proxy:
+    image: nginx:1.28-alpine
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
   auth-service:
     image: ${AUTH_IMAGE}
   snippet-service:

@@ -7,7 +7,7 @@ Keep Swarm and administrative traffic private. Only the gateway publishes
 ports. Back up PostgreSQL, Redis and blob volumes and test restoration.
 This design has one replica per service and can interrupt traffic on updates.
 
-See the [host checklist](HOST-CHECKLIST.md) for setup and verification.
+See [remaining actions](REMAINING-ACTIONS.md) for the Azure plan, setup and verification.
 No infrastructure has been provisioned by these changes.
 
 ## Build, release and run
@@ -44,7 +44,7 @@ The release workflow does not require SSH keys.
 | --- | --- |
 | All three environments | AUTH0_ISSUER_URI with trailing slash, AUTH0_CLIENT_ID, AUTH0_AUDIENCE, AUTH0_CLAIMS_NAMESPACE, EXPECTED_ENGINE_VERSION set to 1.1.5 |
 | acceptance | AUTH0_DOMAIN without scheme, UI_CONTENTS_READ secret scoped to the private UI repository, AUTH0_USERNAME, AUTH0_PASSWORD, AUTH0_READER_USERNAME and AUTH0_READER_PASSWORD secrets |
-| dev and prod | DOMAIN without scheme, SECRET_REVISION initially 1, ENABLE_NEW_RELIC set explicitly to true or false |
+| dev and prod | DOMAIN under duckdns.org without scheme, SECRET_REVISION initially 1, ENABLE_NEW_RELIC set to true |
 | Telemetry enabled | NR_REGION set to us or eu, numeric NR_ACCOUNT and NR_REVISION. Keep the license in manager secrets. |
 
 Grant the infrastructure workflow package read access to all images.
@@ -56,7 +56,7 @@ operations. No existing DEV data is copied. Review assertion changes against
 the [acceptance map](ACCEPTANCE.md) before approving a UI revision.
 
 Dispatch Promote release on main with reviewed digests and the full UI
-commit. DEV and acceptance run independently. Production requires the
+commit on the UI dev branch. Acceptance must pass before DEV starts. Production requires the
 promote flag, successful DEV and acceptance jobs, and the configured
 environment approval. Check the host evidence before approving.
 
