@@ -6,8 +6,8 @@ set -euo pipefail
 [[ $(docker info --format '{{.Swarm.LocalNodeState}}') == inactive ]]
 source deploy/stack.sh
 docker swarm init --advertise-addr "$(hostname -I | cut -d' ' -f1)" >/dev/null
-docker pull alpine:3.22 >/dev/null
-IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' alpine:3.22)
+docker pull busybox:1.37 >/dev/null
+IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' busybox:1.37)
 export IMAGE
 [[ $IMAGE == *@sha256:* ]]
 
