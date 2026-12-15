@@ -153,6 +153,7 @@ services:
       REDIS_CONSUMER_ENABLED: "true"
       INTERACTIVE_GATEWAY_ENABLED: "true"
       ANALYSIS_PRODUCERS_ENABLED: "true"
+      ENGINE_REVALIDATION_ENABLED: "true"
     depends_on:
       snippet-db:
         condition: service_healthy
