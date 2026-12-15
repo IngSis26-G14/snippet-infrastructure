@@ -7,6 +7,17 @@ permissions:
   actions: read
   contents: read
 jobs:
+  swarm-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Exercise delayed startup and automatic health rollback
+        run: bash deploy/test-startup.sh
   swarm-isolation:
     runs-on: ubuntu-latest
     timeout-minutes: 10

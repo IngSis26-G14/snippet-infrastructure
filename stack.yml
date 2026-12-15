@@ -6,7 +6,7 @@ x-service: &service
   restart_policy:
     condition: any
     delay: 5s
-  update_config:
+  update_config: &update
     parallelism: 1
     order: stop-first
     failure_action: rollback
@@ -20,6 +20,17 @@ x-health: &health
   timeout: 5s
   retries: 5
   start_period: 60s
+
+# The instrumented JVMs can take over 110 seconds to start together.
+x-jvm-service: &jvm-service
+  <<: *service
+  update_config:
+    <<: *update
+    monitor: 360s
+
+x-jvm-health: &jvm-health
+  <<: *health
+  start_period: 180s
 
 x-spring: &spring
   SPRING_CONFIG_IMPORT: configtree:/run/secrets/
@@ -87,7 +98,7 @@ services:
       NEW_RELIC_AGENT_ENABLED: "false"
   printscript-service:
     image: ${PRINTSCRIPT_IMAGE:?missing image}
-    deploy: *service
+    deploy: *jvm-service
     secrets:
       - source: service_key
         target: SERVICE_API_KEY
@@ -97,11 +108,11 @@ services:
       SERVER_ADDRESS: 0.0.0.0
       INTERACTIVE_WEBSOCKET_ENABLED: "true"
     healthcheck:
-      <<: *health
+      <<: *jvm-health
       test: ["CMD", "curl", "-fsS", "http://localhost:8084/api/printscript/version"]
   auth-service:
     image: ${AUTH_IMAGE:?missing image}
-    deploy: *service
+    deploy: *jvm-service
     secrets:
       - source: auth_password
         target: DB_PASSWORD
@@ -113,11 +124,11 @@ services:
       DB_URL: jdbc:postgresql://auth-db:5432/authdb
       DB_USERNAME: auth_app
     healthcheck:
-      <<: *health
+      <<: *jvm-health
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
   snippet-service:
     image: ${SNIPPET_IMAGE:?missing image}
-    deploy: *service
+    deploy: *jvm-service
     secrets:
       - source: snippet_password
         target: DB_PASSWORD
@@ -138,7 +149,7 @@ services:
       ANALYSIS_PRODUCERS_ENABLED: "true"
       ENGINE_REVALIDATION_ENABLED: "true"
     healthcheck:
-      <<: *health
+      <<: *jvm-health
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
   ui:
     image: ${UI_IMAGE:?missing image}

@@ -29,7 +29,7 @@ if [[ ${ENABLE_NEW_RELIC:-false} == true ]]; then
   bash observability/install-agent.sh --verify
 fi
 # Nginx checks the certificate on the manager. No TLS material leaves the host.
-deploy_stack "${files[@]}" "$stack"
+deploy_stack --detach=true "${files[@]}" "$stack"
 
 check_gateway() {
   local tls=(curl -fsS --max-time 8 --resolve "$DOMAIN:443:127.0.0.1")
@@ -46,8 +46,28 @@ check_gateway() {
   [[ $denied == 401 ]]
 }
 
-# Wait for the actual requested release. A rolled-back task can also return HTTP 200.
-for attempt in {1..90}; do
+check_release() {
+  local auth snippet engine
+  auth=$(healthy_container "${stack}_auth-service" "$AUTH_IMAGE") || return 1
+  snippet=$(healthy_container "${stack}_snippet-service" "$SNIPPET_IMAGE") || return 1
+  engine=$(healthy_container "${stack}_printscript-service" "$PRINTSCRIPT_IMAGE") || return 1
+  docker exec "$auth" curl -fsS --max-time 5 http://localhost:8081/actuator/health |
+    python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["status"] != "UP")' || return 1
+  docker exec "$engine" curl -fsS --max-time 5 http://localhost:8084/api/printscript/version |
+    python3 deploy/verify-engine.py || return 1
+  docker service ps "${stack}_redis-init" --format '{{.CurrentState}}' |
+    sed -n '1p' | grep -q '^Complete ' || return 1
+  check_gateway || return 1
+  # Reject replacements and health changes while the HTTP checks were running.
+  [[ $(healthy_container "${stack}_auth-service" "$AUTH_IMAGE") == "$auth" &&
+     $(healthy_container "${stack}_snippet-service" "$SNIPPET_IMAGE") == "$snippet" &&
+     $(healthy_container "${stack}_printscript-service" "$PRINTSCRIPT_IMAGE") == "$engine" ]]
+}
+
+# Allow for cold startup followed by the full Swarm update monitor.
+# The guest's outer 25-minute timeout still bounds the entire release.
+deadline=$((SECONDS + 1200))
+while (( SECONDS < deadline )); do
   ready=true
   replicas=$(docker service ls --format '{{.Name}} {{.Replicas}}')
   for service in "${services[@]}"; do
@@ -72,11 +92,7 @@ for attempt in {1..90}; do
       exit 1
     fi
   done
-  if [[ "$ready" == true ]] &&
-    docker exec "$(docker ps -q --filter "label=com.docker.swarm.service.name=${stack}_printscript-service")" \
-      curl -fsS --max-time 5 http://localhost:8084/api/printscript/version | python3 deploy/verify-engine.py &&
-    docker service ps "${stack}_redis-init" --format '{{.CurrentState}}' | head -1 | grep -q '^Complete ' &&
-    check_gateway; then
+  if [[ "$ready" == true ]] && check_release && (( SECONDS < deadline )); then
       exit 0
   fi
   sleep 5
