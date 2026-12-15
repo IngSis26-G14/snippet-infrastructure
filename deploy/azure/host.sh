@@ -29,9 +29,9 @@ case $(docker info --format '{{.Swarm.LocalNodeState}}') in
   *) echo "Check existing Swarm state" >&2; exit 1 ;;
 esac
 [[ $(docker node ls -q | wc -l) -eq 1 ]]
-current=$(docker node inspect self --format '{{index .Spec.Labels "snippet.environment"}}')
+current=$(docker node inspect "$(docker info --format '{{.Swarm.NodeID}}')" --format '{{index .Spec.Labels "snippet.environment"}}')
 [[ -z $current || $current == "$env_name" ]] || { echo "Wrong Swarm environment" >&2; exit 1; }
-docker node update --label-add "snippet.environment=$env_name" self
+docker node update --label-add "snippet.environment=$env_name" "$(docker info --format '{{.Swarm.NodeID}}')"
 install -d -m 0755 /var/www/acme
 if ! id snippet-runner >/dev/null 2>&1; then
   useradd --create-home --shell /bin/bash snippet-runner

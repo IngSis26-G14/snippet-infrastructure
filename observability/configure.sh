@@ -4,7 +4,7 @@ set -euo pipefail
 case "${DEPLOY_ENV:-}" in dev|prod) ;; *) echo "Set DEPLOY_ENV to dev or prod" >&2; exit 1;; esac
 revision=${NR_REVISION:-1}
 [[ $revision =~ ^[0-9]+$ ]] || { echo "Invalid NR_REVISION" >&2; exit 1; }
-[[ $(docker node inspect self --format '{{index .Spec.Labels "snippet.environment"}}') == "$DEPLOY_ENV" ]] || {
+[[ $(docker node inspect "$(docker info --format '{{.Swarm.NodeID}}')" --format '{{index .Spec.Labels "snippet.environment"}}') == "$DEPLOY_ENV" ]] || {
   echo "Swarm manager environment mismatch" >&2
   exit 1
 }

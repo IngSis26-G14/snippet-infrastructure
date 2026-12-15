@@ -22,7 +22,7 @@ case "${1:-check}" in
   *) exit 2 ;;
 esac
 [[ $(docker node ls -q | wc -l) -eq 1 ]]
-[[ $(docker node inspect self --format '{{index .Spec.Labels "snippet.environment"}}') == "$DEPLOY_ENV" ]]
+[[ $(docker node inspect "$(docker info --format '{{.Swarm.NodeID}}')" --format '{{index .Spec.Labels "snippet.environment"}}') == "$DEPLOY_ENV" ]]
 [[ $(uname -m) == x86_64 ]]
 if [[ ${ENABLE_NEW_RELIC:-false} == true ]]; then
   bash observability/install-agent.sh --verify

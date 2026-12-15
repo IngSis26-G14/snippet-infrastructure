@@ -49,7 +49,7 @@ docker stack config -c stack.yml -c observability/stack.yml | ruby -ryaml -rjson
   puts JSON.generate(stack)
 ' > probe-stack.json
 docker swarm init --advertise-addr "$(hostname -I | cut -d' ' -f1)" >/dev/null
-docker node update --label-add snippet.environment=dev self
+docker node update --label-add snippet.environment=dev "$(docker info --format '{{.Swarm.NodeID}}')"
 docker stack deploy -c probe-stack.json snippet_dev
 curl -fsS --retry-all-errors --retry 15 --retry-delay 2 --max-time 5 \
   --resolve "$DOMAIN:80:127.0.0.1" "http://$DOMAIN/.well-known/acme-challenge/check" | grep -Fx probe

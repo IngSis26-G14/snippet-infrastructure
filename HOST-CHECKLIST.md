@@ -169,7 +169,7 @@ this host is a dedicated single-node Swarm. Initialize only a new manager.
 
 ```sh
 docker swarm init --advertise-addr "$PRIVATE_MANAGER_IP" >/dev/null
-docker node update --label-add "snippet.environment=$DEPLOY_ENV" self
+docker node update --label-add "snippet.environment=$DEPLOY_ENV" "$(docker info --format '{{.Swarm.NodeID}}')"
 docker node ls
 ```
 
