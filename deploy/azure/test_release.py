@@ -223,6 +223,64 @@ def workflow(name):
 
 
 class Workflow(unittest.TestCase):
+    def test_acceptance_startup_environment(self):
+        jobs = workflow("release")["jobs"]
+        validate, acceptance = jobs["validate"], jobs["acceptance"]
+        start, = [step for step in acceptance["steps"] if "deploy/acceptance.sh" in step.get("run", "")]
+        contract, = [step for step in validate["steps"] if step.get("id") == "contract"]
+        self.assertIn("policy.py validate", contract["run"])
+        self.assertEqual(acceptance["environment"], "acceptance")
+
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            output = work / "outputs"
+            # Exercise the real manifest producer without querying GitHub protection settings.
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(output), PROMOTE="false"), \
+                    patch.object(policy, "dispatch"), patch.object(policy, "enforce"):
+                policy.main("validate")
+            emitted = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            self.assertEqual(emitted, policy.manifest())
+
+            # Resolve only the workflow expressions used for startup. No inherited release
+            # settings, developer .env files or Cypress secrets may fill missing variables.
+            variables = {key: ENV[key] for key in ("AUTH0_ISSUER_URI", "AUTH0_CLIENT_ID",
+                                                   "AUTH0_AUDIENCE", "AUTH0_CLAIMS_NAMESPACE")}
+            expressions = {"${{ vars." + key + " }}": value for key, value in variables.items()}
+            for key, value in emitted.items():
+                self.assertEqual(validate["outputs"][key], "${{ steps.contract.outputs." + key + " }}")
+                expressions["${{ needs.validate.outputs." + key + " }}"] = value
+            expressions["${{ github.run_id }}-${{ github.run_attempt }}"] = "12345-2"
+            env = dict(PATH=os.environ["PATH"], GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+                       GITHUB_RUN_ID="12345", GITHUB_RUN_ATTEMPT="2")
+            for key, value in {**acceptance["env"], **start["env"]}.items():
+                env[key] = expressions.get(value, value)
+
+            (work / "deploy").mkdir()
+            for name in ("prepare.py", "verify-engine.py", "acceptance.sh"):
+                (work / "deploy" / name).symlink_to(Path("deploy", name).resolve())
+            (work / "nginx").symlink_to(Path("nginx").resolve(), target_is_directory=True)
+            # Run the real startup through preparation and engine validation. Stop at
+            # the first pull with a distinct exit code, without calling Docker.
+            boundary = """
+            docker() {
+                [[ $1 == compose && $2 == -p && $3 == acceptance-12345-2 ]] || exit 1
+                [[ $VITE_AUTH0_DOMAIN == login.example.org && $VITE_AUTH0_CLIENT_ID == public ]]
+                [[ $VITE_AUTH0_AUDIENCE == "$AUTH0_AUDIENCE" && $CORS_ALLOWED_ORIGINS == http://localhost:3000 ]]
+                [[ $AUTH_DB_USER == auth && $SNIPPET_DB_USER == snippet ]]
+                [[ -n $AUTH_DB_PASSWORD && -n $SNIPPET_DB_PASSWORD && -n $SERVICE_API_KEY ]]
+                exit 77
+            }
+            source deploy/acceptance.sh
+            """
+            result = subprocess.run(["bash", "-c", boundary], cwd=work, env=env,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(result.returncode, 77, result.stderr)
+            expected = dict(**emitted, **variables, DEPLOY_ENV="dev", DOMAIN="acceptance.example.org",
+                            SECRET_REVISION="1", RELEASE_ID="12345-2")
+            self.assertEqual({key: env.get(key) for key in expected}, expected)
+            self.assertEqual(json.loads((work / "deploy/generated/auth-settings.json").read_text()),
+                             dict(domain="login.example.org", clientId="public", audience="https://api.example.org"))
+
     def test_chain_and_id_token_delegation(self):
         release = workflow("release")
         reusable = workflow("deploy")

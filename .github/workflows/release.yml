@@ -45,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
+      RELEASE_ID: ${{ github.run_id }}-${{ github.run_attempt }}
       UI_REVISION: ${{ needs.validate.outputs.UI_REVISION }}
       UI_IMAGE: ${{ needs.validate.outputs.UI_IMAGE }}
       AUTH_IMAGE: ${{ needs.validate.outputs.AUTH_IMAGE }}
