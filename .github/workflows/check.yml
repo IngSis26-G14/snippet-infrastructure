@@ -4,14 +4,19 @@ on:
   push:
     branches: [dev, main]
 permissions:
+  actions: read
   contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Report GitHub deployment policy without credentials or environment access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/azure/policy.py audit
       - run: az bicep build --file deploy/azure/manager.bicep --stdout > /dev/null
       - run: deploy/check.sh
       - run: observability/test.sh

@@ -1,0 +1,8 @@
+{
+  "AUTH_IMAGE": "ghcr.io/ingsis26-g14/auth-service@sha256:177ee054216857b186fa239669d6ced243dc3f3f18697157789a7aee3013338d",
+  "PRINTSCRIPT_IMAGE": "ghcr.io/ingsis26-g14/printscript-service@sha256:585972398c9ef73e4fd3c1debfffaa05b23d4f74130bcf1e45471738e137b0b1",
+  "SNIPPET_IMAGE": "ghcr.io/ingsis26-g14/snippetservice@sha256:e11daa4a4e4ac4c59f594578975ab88ca15a333f259750f87fb80054a38b5603",
+  "UI_IMAGE": "ghcr.io/ingsis26-g14/printscript-ui@sha256:4cb3f6eadcdd870ea273b908fa526a901736406dd512b457b52e12d8447c7811",
+  "UI_REVISION": "a5b32d1eb173efc20952bb42418e9656ca340fe0",
+  "EXPECTED_ENGINE_VERSION": "1.1.5"
+}
