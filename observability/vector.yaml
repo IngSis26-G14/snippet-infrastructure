@@ -1,0 +1,117 @@
+secret:
+  ingest:
+    type: file
+    path: /run/secrets/nr_log
+
+sources:
+  spring:
+    type: socket
+    mode: udp
+    address: 0.0.0.0:5514
+  nginx:
+    type: socket
+    mode: unix_datagram
+    path: /telemetry/log.sock
+    socket_file_mode: 438
+
+# Reconstruct every record using a finite vocabulary. No passthrough, including
+# on parser errors. Never persist raw messages or use a disk buffer upstream.
+transforms:
+  application:
+    type: remap
+    inputs: [spring]
+    drop_on_error: true
+    drop_on_abort: true
+    source: |
+      raw = string!(.message)
+      data = parse_regex!(raw, r'SS (?P<service>(?:auth|snippet|printscript)-service-(?:prod|dev)) (?P<level>INFO|WARN|ERROR) (?P<message>Started |Published analysis event|Completed analysis event|Skipped analysis event|Lost processing claim|Could not read analysis stream|Could not recover pending messages|Could not |Invalid record|Analysis event|Record |Pending analysis record|Outbox claim expired|Outbox publication failed|Interactive execution|Engine discovery unavailable|Observed PrintScript engine release|Engine revalidation completed|Engine revalidation retry|Ownership |Permission cleanup|Unexpected request failure)')
+      . = data
+      if contains(raw, "transferred to dead-letter") {
+        .message = "dead-letter"
+      } else if contains(raw, "remains retryable") {
+        .message = "analysis retry"
+      } else if contains(raw, "remains pending") {
+        .message = "pending retry"
+      }
+      if match(raw, r'Published analysis event:') {
+        .analysis = parse_regex!(raw, r'type=(?P<action>FORMAT|LINT|TEST_EXECUTION),').action
+      }
+      if match(raw, r'Observed PrintScript engine release:|Engine revalidation completed:') {
+        .engine = parse_regex!(raw, r'(?:engine=|release: )(?P<version>[0-9.]+)').version
+      }
+      if match(raw, r'Engine revalidation completed:') {
+        .valid = ends_with(raw, "valid=true")
+      }
+      .environment = "${DEPLOY_ENV}"
+
+  edge:
+    type: remap
+    inputs: [nginx]
+    drop_on_error: true
+    drop_on_abort: true
+    source: |
+      raw = string!(.message)
+      if match(raw, r'^[^:]*:[0-9]+:[0-9]+ [^ ]+ failure: ') {
+        . = {"level":"ERROR", "message":"nginx error"}
+        if contains(raw, "upstream timed out") {
+          .message = "upstream timeout"
+        } else if contains(raw, "connect() failed") {
+          .message = "connection failed"
+        }
+      } else {
+        . = parse_regex!(raw, r' access: (?P<route>collection|detail|other|websocket) (?P<method>GET|HEAD|PUT|POST|PATCH|OPTIONS|DELETE) (?P<status>[1-5]\d\d) (?P<duration>\d+\.\d+)$')
+        .message = "nginx access"
+        if .status == "401" {
+          .message = "authentication failed"
+        } else if .status == "403" {
+          .message = "authorization failed"
+        } else if .method == "POST" && .route == "collection" {
+          .message = "snippet create"
+        } else if .method == "PUT" && .route == "detail" {
+          .message = "snippet update"
+        }
+      }
+      .service = "proxy-${DEPLOY_ENV}"
+      .environment = "${DEPLOY_ENV}"
+
+sinks:
+  new_relic:
+    type: new_relic
+    api: logs
+    region: "${NR_REGION}"
+    account_id: "${NR_ACCOUNT}"
+    license_key: "SECRET[ingest.license]"
+    inputs: [application, edge]
+    compression: gzip
+
+tests:
+  - name: discard raw Java event fields
+    inputs:
+      - insert_at: application
+        type: raw
+        value: "host SS snippet-service-dev INFO Published analysis event: eventId=abc, type=LINT, recordId=PRIVATE"
+    outputs:
+      - extract_from: application
+        conditions:
+          - type: vrl
+            source: '.analysis == "LINT" && !contains(encode_json(.), "PRIVATE")'
+  - name: classify denied requests
+    inputs:
+      - insert_at: edge
+        type: raw
+        value: "<14>May 09 10:01:02 host access: detail PUT 403 0.024"
+    outputs:
+      - extract_from: edge
+        conditions:
+          - type: vrl
+            source: '.message == "authorization failed" && .status == "403"'
+  - name: discard error details
+    inputs:
+      - insert_at: edge
+        type: raw
+        value: "<11>May 09 10:01:02 host failure: upstream timed out, request GET /?code=PRIVATE"
+    outputs:
+      - extract_from: edge
+        conditions:
+          - type: vrl
+            source: '.message == "upstream timeout" && !contains(encode_json(.), "PRIVATE")'
