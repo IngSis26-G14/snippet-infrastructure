@@ -12,7 +12,8 @@ export AUTH_IMAGE="ghcr.io/ingsis26-g14/auth-service@sha256:$digest"
 export UI_IMAGE="ghcr.io/ingsis26-g14/printscript-ui@sha256:$digest"
 export PRINTSCRIPT_IMAGE="ghcr.io/ingsis26-g14/printscript-service@sha256:$digest"
 export SNIPPET_IMAGE="ghcr.io/ingsis26-g14/snippetservice@sha256:$digest"
-python3 deploy/prepare.py
+source deploy/stack.sh
+prepare_stack
 work=$(mktemp -d)
 export PROBE_ROOT=$work
 live=$work/etc/letsencrypt/live/$DOMAIN

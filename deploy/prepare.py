@@ -1,4 +1,6 @@
 """Validate public deployment inputs and render only non-secret configs."""
+import argparse
+import hashlib
 import json
 import os
 import re
@@ -13,7 +15,10 @@ def check(name, pattern):
     return value
 
 
-check("DEPLOY_ENV", "dev|prod")
+parser = argparse.ArgumentParser()
+parser.add_argument("--swarm", action="store_true", help="emit public Docker config name assignments")
+args = parser.parse_args()
+environment = check("DEPLOY_ENV", "dev|prod")
 check("RELEASE_ID", "[A-Za-z0-9_-]{1,40}")
 check("SECRET_REVISION", "[0-9]+")
 for name, repo in [("UI", "printscript-ui"), ("AUTH", "auth-service"),
@@ -37,3 +42,19 @@ public_config = out / "auth-settings.json"
 public_config.write_text(json.dumps(settings))
 # The CI mount masks the file permissions set during the UI image build.
 public_config.chmod(0o644)
+
+if args.swarm:
+    # Hash exactly the bytes mounted by Swarm. Keep the longest name below
+    # Docker's 64-character limit, including the environment and logical key.
+    configs = {
+        "nginx_start": Path("nginx/start.sh"),
+        "nginx_main": Path("nginx/swarm.conf"),
+        "gateway": out / "gateway.conf",
+        "auth_settings": public_config,
+        "telemetry_logback": Path("observability/logback.xml"),
+        "telemetry_vector": Path("observability/vector.yaml"),
+        "telemetry_nginx": Path("observability/nginx.conf"),
+    }
+    for key, path in configs.items():
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:40]
+        print(f"{key.upper()}_CONFIG={environment}_{key}_{digest}")

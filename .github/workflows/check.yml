@@ -7,6 +7,17 @@ permissions:
   actions: read
   contents: read
 jobs:
+  swarm-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare task IDs across releases on a disposable Swarm
+        run: bash deploy/test-swarm.sh
   registry-audit:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest

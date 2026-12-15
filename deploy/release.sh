@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 deploy/prepare.py
+source deploy/stack.sh
+prepare_stack
 python3 deploy/verify-engine.py --check-setting
 stack="snippet_$DEPLOY_ENV"
 files=(-c stack.yml)
@@ -28,7 +29,7 @@ if [[ ${ENABLE_NEW_RELIC:-false} == true ]]; then
   bash observability/install-agent.sh --verify
 fi
 # Nginx checks the certificate on the manager. No TLS material leaves the host.
-docker stack deploy "${files[@]}" --with-registry-auth --resolve-image always "$stack"
+deploy_stack "${files[@]}" "$stack"
 
 check_gateway() {
   local tls=(curl -fsS --max-time 8 --resolve "$DOMAIN:443:127.0.0.1")

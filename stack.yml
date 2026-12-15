@@ -182,16 +182,16 @@ volumes:
   blob_data:
 configs:
   nginx_start:
-    name: ${DEPLOY_ENV}_nginx_start_${RELEASE_ID}
+    name: ${NGINX_START_CONFIG:?run prepare_stack}
     file: ./nginx/start.sh
   nginx_main:
-    name: ${DEPLOY_ENV}_nginx_${RELEASE_ID}
+    name: ${NGINX_MAIN_CONFIG:?run prepare_stack}
     file: ./nginx/swarm.conf
   gateway:
-    name: ${DEPLOY_ENV}_gateway_${RELEASE_ID}
+    name: ${GATEWAY_CONFIG:?run prepare_stack}
     file: ./deploy/generated/gateway.conf
   auth_settings:
-    name: ${DEPLOY_ENV}_auth_${RELEASE_ID}
+    name: ${AUTH_SETTINGS_CONFIG:?run prepare_stack}
     file: ./deploy/generated/auth-settings.json
 secrets:
   auth_password:
