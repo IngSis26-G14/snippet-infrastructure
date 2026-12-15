@@ -2,11 +2,13 @@
 
 ## Current release decision
 
-**Hold deployment.** All five implementation PRs were merged into dev. The previous [infrastructure promotion](https://github.com/IngSis26-G14/snippet-infrastructure/pull/4) reached main at `83e885811357ee441db3039a2b8e3ada2a0f0556`. [Run 49577018885](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49577018885) passed. GitHub confirmed main is protected with required validate. The four published AMD64 images and UI revision are recorded verbatim in [deploy/manifest.json](deploy/manifest.json). The UI dev head is a5b32d1eb173efc20952bb42418e9656ca340fe0. No image rebuild, republish or application changes are needed for this migration. Keep engine 1.1.5.
+The operator reports that [PR #5](https://github.com/IngSis26-G14/snippet-infrastructure/pull/5) reached main at `0fc43c57c24ab69c7c7f1fff4086f6d601d5672e` and DEV passed all 13 acceptance scenarios with OIDC, HTTPS, New Relic, Redis and certificate renewal verified. Keep the [manifest](deploy/manifest.json) and PrintScript 1.1.5 for the first content-addressed config rollout. Plan a maintenance window for that one-time migration. No approval for a live rollout or PROD is implied.
 
-[Draft #5](https://github.com/IngSis26-G14/snippet-infrastructure/pull/5) replaces persistent runners. Its implementation checkpoint is local 591c638 and remote 8634d94 with equal Git trees. The existing empty groups can stay disabled. No manager registration, live release, tenant change, Azure resource, DNS update or production approval has been performed. The [architecture and threat model](DEPLOYMENT.md) explains the managed command protocol and its privileges.
+Use [single-service releases](DEPLOYMENT.md#single-service-releases) for subsequent changes and task-ID evidence. The provisioning steps below are for new managers. Do not repeat bootstrap on the existing DEV manager. Recheck live protections and credentials at release time.
 
-### Verified and pending
+The [first PR #6 audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49638718681) reported missing PROD reviewer controls. The [subsequent audit](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49639541495) reported one individual PROD reviewer, self-review prevention enabled, main-only branches and disabled admin bypass. These are snapshots. Require the live checks in step 3 and independent approval for each production release. The default workflow token could not read the four GHCR manifests. Preserve the separate package credentials in step 6 and verify candidate pulls through acceptance.
+
+### Historical pre-merge checks for PR #5
 
 | Evidence | Finding |
 | --- | --- |
@@ -29,7 +31,7 @@ Local Gradle results from 15 December 2026 use all TEST XMLs under build/test-re
 
 - 273 passed with zero failures, errors or skips. Do not add the earlier 79 selected cases. The 2026 Snippet Searcher Consigna and Casos de uso text specifies no numerical coverage threshold. Each build requires JaCoCo LINE COVEREDCOUNT ≥ 1. All satisfy it. There is no basis here for a stronger course percentage. Check any separately issued grading rubric before submission.
 - [Snippet CI 49483598531](https://github.com/IngSis26-G14/SnippetService/actions/runs/49483598531) failed when the browser received the close frame before the gateway finished disconnect handling. The transport is now checked before connecting and sending START. The test waits for the real server callback during asset retrieval and still forbids downstream connection. The next full CI passed.
-- Frontend lint, TypeScript/Vite build and 18 Node tests passed, including logout and the new creation payload test. Vite warns about a 714 kB JS chunk. The four images were built on the host at the earlier checkpoint. The isolated host result was protected routes 3/3, home 3/3, creation 2/2 and detail 5/5. The [13-scenario review](ACCEPTANCE.md) traces the changes from f340e64. The suite and config match 72946af. Inventory passed. The latest application edits still need the hosted real Auth0 gate.
+- Frontend lint, TypeScript/Vite build and 18 Node tests passed, including logout and the new creation payload test. Vite warns about a 714 kB JS chunk. The four images were built on the host at the earlier checkpoint. The isolated host result was protected routes 3/3, home 3/3, creation 2/2 and detail 5/5. The [13-scenario review](ACCEPTANCE.md) traces the changes from f340e64. The suite and config match 72946af. Inventory passed. The real Auth0 gate runs on every release.
 - The UI image makes the default JSON readable. CI renders only domain, clientId and audience with mode 0644, overriding restrictive umasks. Swarm mounts it as 0444. Runtime settings override public build defaults. The build allowlists omit local credentials. None of the four local Cypress username or password values matched the rebuilt dist files. Use BuildKit secret mounts for private Gradle dependencies. Historical example database values must be treated as public. Rotate any reused passwords with the real database roles during backed-up maintenance.
 - Infrastructure CI compiled the Azure Bicep template, syntax-checked scripts, ran five offline configuration tests, rendered both Swarm configurations, exercised invalid inputs and the Nginx stderr filter, passed all three Vector tests and checked the downloaded Java agent twice. It started the proxy in a disposable single-node Swarm, checked ACME webroot and 308 redirect and verified a changed TLS certificate fingerprint after running the actual reload hook.
 - [Run 49485535940](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49485535940) caught an unsupported node update using self. Bootstrap and hooks now resolve the real node ID. [Run 49485729077](https://github.com/IngSis26-G14/snippet-infrastructure/actions/runs/49485729077) hit Maven HTTP 429. The installer now tries the official vendor endpoint with a Maven fallback, always checks the same SHA and CI avoids duplicate push and PR jobs.
@@ -40,7 +42,7 @@ Use a trusted admin workstation with Bash, Git, GitHub CLI, Azure CLI with Bicep
 
 ### 1. Check access, providers and cost without creating resources
 
-An authorized maintainer must review and merge #5 via main protection before using the new release workflow. Confirm the required validate job has passed on the intended revision. Use a fresh checkout after approval.
+Confirm the intended release revision is on protected main after approval and that validate and swarm-isolation passed on its PR. Use a fresh checkout after approval.
 
 ```bash
 REPO=IngSis26-G14/snippet-infrastructure
@@ -341,9 +343,9 @@ Do not delete data or secrets. Check Flyway compatibility before restoring any o
 | Stories 11–16, rules, downloads and analysis | Persisted rules, both downloads, outbox, retries, recovery and revision protection | Backend CI and manual format scenario passed. Verify live recovery on isolated infrastructure and automatic updates |
 | Authentication and logout | Auth0, JWT audience and claims, query and socket cleanup | Host login and Node logout tests passed. Repeat account switching in deployed browser |
 | New parser release | Engine discovery and validation ledger distinct from lint | Published version discovery previously exercised. Changed semantics simulated by regression tests. Keep engine 1.1.5 |
-| Monitoring and logging | Agent, filtered Java and Nginx events, trace and error configuration | Checksum and Vector tests passed. Real ingestion and Asset visibility remain limited as above |
-| Two environments, Swarm and TLS | Template, DNS utility, proxy, renewal hook, persistent volumes | CI exercised a disposable Swarm and temporary certificate. Azure, public DNS, Let's Encrypt and renewal timer remain pending |
-| Release and rollback | Protected promotion using four immutable references | Four published references locked. Final-image acceptance, hosted OIDC, manager deployments, restore rehearsal and production approval remain pending |
+| Monitoring and logging | Agent, filtered Java and Nginx events, trace and error configuration | DEV ingestion verified by operator. Check PROD separately. Asset visibility remains limited |
+| Two environments, Swarm and TLS | Template, DNS utility, proxy, renewal hook, persistent volumes | Operator verified Azure DEV HTTPS and renewal. Verify PROD separately |
+| Release and rollback | Protected promotion using four immutable references | DEV and final-image acceptance verified by operator. Check isolated task replacement after migration. Restore rehearsal and production approval pending |
 
 ## Important sequences
 

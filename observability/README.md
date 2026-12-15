@@ -25,11 +25,14 @@ Inspect calls to it from Snippet through APM.
    secrets, an agent YAML file and a Vector JSON file. Increment NR_REVISION
    for rotation and retain the previous pair through the rollback window.
 4. Run `./observability/test.sh` to exercise the filters offline with Docker.
-   After preparing the base release, check
-   `docker stack config -c stack.yml -c observability/stack.yml`. Use both
-   files in that order at deployment and rollback. Each change to the
-   configuration files needs a fresh RELEASE_ID. Keep the same agent binary
-   and images for approved production promotion, with independent secrets.
+   With the public release inputs exported, run
+   `ENABLE_NEW_RELIC=true bash deploy/release.sh check` to render and
+   validate both stack files. Each telemetry config gets its own content
+   hash. A Logback edit updates all three JVM services, a Vector edit updates
+   the forwarder and an Nginx telemetry edit updates the proxy. Keep the
+   same agent binary and images for promotion, with independent secrets.
+   Follow the [release procedure](../DEPLOYMENT.md#single-service-releases)
+   for rollout and rollback.
 
 ## What to validate before promotion
 
