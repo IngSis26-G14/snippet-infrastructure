@@ -16,7 +16,8 @@ Application workflows compile, test and publish AMD64 images to GHCR.
 Give PrintScriptService permission to read the published 1.1.5 packages.
 Set UI repository variables AUTH0_DOMAIN, AUTH0_CLIENT_ID and AUTH0_AUDIENCE
 for public build defaults. Spring checks require nonempty JaCoCo coverage.
-No course percentage was available. UI checks run the build and Node tests.
+The available Snippet Searcher assignment and use cases specify no minimum
+percentage. UI checks run lint, Cypress type checking, the build and Node tests.
 
 Record the infrastructure commit, UI commit and full GHCR digests under
 ghcr.io/ingsis26-g14 for auth-service, snippetservice, printscript-service

@@ -2,7 +2,7 @@
 
 The original UI commit is f340e642cddf5c4ff2069ac476593190b13ee970.
 The adapted suite passed all 13 scenarios on the reported isolated host
-checkpoint at 72946af. The subsequent ef6c473 UI tree retains that suite.
+checkpoint at 72946af. The subsequent 0047a8a UI tree retains that suite.
 Its four spec names and 13 test titles are recorded in
 [acceptance-baseline.json](deploy/acceptance-baseline.json). The original
 title spelling is retained for traceability. Trailing spaces are ignored.

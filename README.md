@@ -49,6 +49,9 @@ repository is a scaffold without a storage implementation.
   A 202 response indicates pending reconciliation. The UI displays a notice.
   GET /snippets/{id}/status is restricted to the registering owner.
 - PUT /snippets/{id} applies edits after permission and source checks.
+  The editor exposes the description and PrintScript language version.
+  Changing the version validates the saved source before replacing its revision.
+  Detail loads the saved lint status and failed rules from GET /snippets/{id}/lint.
   Loading a file into the detail editor leaves changes unsaved until Save.
   Search, scope, language, lint conformance and sorting are server-side.
   Original download uses the stored detail content. Formatted download

@@ -23,9 +23,10 @@ npm run build
 node --experimental-strip-types --test tests/*.test.mjs
 ```
 
-The last local build passed and 17 Node tests passed. Run the complete
-Gradle checks with Docker and read-only package access. The earlier 79
-selected JUnit tests did not exercise Testcontainers or the coverage gate.
+The last local build passed and 18 Node tests passed. The complete Gradle
+reports contain 273 passing tests. See [the handoff](REMAINING-ACTIONS.md)
+for report dates, coverage and the later CI checks. To repeat Gradle checks
+use a trusted host with Docker and read-only package access.
 
 ```sh
 cd ../auth-service
