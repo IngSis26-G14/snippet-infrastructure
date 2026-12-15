@@ -63,6 +63,87 @@ The hosted job verifies the signed-in principal, tenant and subscription. The gu
 
 The release script gets 25 minutes, the Azure command 30 minutes, polling 33 minutes and the hosted job 40 minutes. The Linux VM Agent must be healthy and able to reach Azure over HTTPS. GitHub, GHCR and image registries require outbound connectivity. ARM retains only the last 4 KB of each guest stream. The script suppresses raw guest output and prints one fresh completion receipt after success. A zero CLI status or successful provisioning alone cannot pass. Missing, stale, malformed or truncated success evidence fails the job. CLI errors and timeouts leave the outcome uncertain. Stopping Actions may leave the guest running. Inspect the command and service states before a fresh dispatch.
 
+## Single-service releases
+
+[Swarm configs are immutable](https://docs.docker.com/engine/swarm/configs/). On every checked-out revision, `prepare_stack` renders the public gateway and Auth0 settings, then hashes the exact bytes of each of the seven files individually. Names use `<environment>_<key>_<first 40 SHA-256 hex digits>` (160 bits, at most 63 characters). The same stack reuses the same Docker config ID for unchanged bytes. A fresh release ID still identifies the workflow attempt and Azure receipt. It never enters the stack. The [stack deploy image policy](https://docs.docker.com/reference/cli/docker/stack/deploy/) is `--resolve-image changed`. Update dependency tags or pins explicitly when taking patches. The four application references must always be digests.
+
+**First deployment after migration.** Plan one maintenance window per existing environment. The old release-specific references become content-based once, replacing proxy, UI and, with monitoring enabled, all three JVM services and the forwarder. These are single-replica stop-first updates. Deploy the migration alone with the unchanged approved manifest. Wait for the complete release checks before taking the baseline for the first independent update. Do not prune configs, secrets or volumes.
+
+| Change in a later release | Expected replacements |
+| --- | --- |
+| New run ID only | None |
+| One application digest | That application |
+| Public Auth0 client ID only | UI |
+| Nginx startup, main, rendered gateway or proxy telemetry file only | Proxy |
+| Logback only | Auth, PrintScript and Snippet |
+| Vector file only | Log forwarder |
+
+The table assumes healthy services and no other inputs changed. For example, changing the site domain also changes CORS settings and certificate mounts. Keep `SECRET_REVISION` and `NR_REVISION` stable outside deliberate rotations. Those revisions still select external secrets independently of config hashes. Coordinate database password changes with the actual roles. Replacing a host-mounted agent binary also needs a planned JVM restart.
+
+### Update one image
+
+1. Start from a clean checkout of current protected main. Choose an already published, reviewed AMD64 digest for the correct package. Verify the source revision and engine contract. The example uses Auth. For PrintScript select `PRINTSCRIPT_IMAGE` and retain engine 1.1.5. For a new UI also set `UI_REVISION` to its exact approved dev commit for Cypress.
+
+```bash
+set -euo pipefail
+REPO=IngSis26-G14/snippet-infrastructure
+git fetch origin main
+git switch -c release/auth-only origin/main
+test -z "$(git status --porcelain)"
+key=AUTH_IMAGE
+read -r -p 'Approved sha256 digest including sha256 prefix: ' digest
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+file=deploy/manifest.json
+ref=$(jq -er --arg k "$key" '.[$k] | split("@")[0]' "$file")
+docker buildx imagetools inspect "$ref@$digest"
+jq --arg k "$key" --arg v "$ref@$digest" '.[$k]=$v' "$file" > "$file.new"
+mv "$file.new" "$file"
+git diff -- "$file"
+git add -- "$file"
+git commit -m "Update $key to reviewed digest"
+git push -u origin HEAD
+gh pr create --repo "$REPO" --base main --fill
+```
+
+2. Review the one-line manifest diff and require green `validate` and `swarm-isolation`. The latter logs task IDs for a disposable hosted Swarm. It uses the merged stacks, synthetic secrets and Alpine processes with two distinct digests. No Azure credentials, persistent mounts, published ports or application images are needed. It checks digest changes, identical releases, UI and shared Logback updates, telemetry secret rotation and restoration of the earlier versions. The initializer runs as a sleeping stand-in. Application behavior and the real Redis completion check remain release gates.
+3. After approved merge, take the before snapshot below. Only with release authorization, follow [steps 7–9](REMAINING-ACTIONS.md#7-run-final-image-acceptance-and-dev) at the new main SHA. Dispatch `release.yml` with `promote=false`, require all 13 Cypress scenarios and wait for DEV smoke checks. The workflow still uses OIDC and Managed Run Command without SSH. Compare the after snapshot before requesting promotion. Follow step 10 for any separately authorized PROD run, with the same revision, fresh acceptance, DEV verification and independent approval.
+4. To revert, restore the previous digest or exact configuration bytes and compatible secret revisions through another reviewed PR and fresh release. Existing content-based configs can be reused. Retain old secrets and database backups through the rollback window.
+
+### Compare task IDs
+
+Use the same authorized Bash session on the manager before and after the release. This optional read-only Docker inspection is separate from the deployment workflow. Set the correct stack and keep the two snapshots outside the checkout.
+
+```bash
+set -euo pipefail
+stack=snippet_dev
+evidence=$(mktemp -d)
+snapshot() {
+  sudo docker stack services "$stack" --format '{{.Name}}' | LC_ALL=C sort |
+  while read -r service; do
+    task=$(sudo docker service ps --no-trunc --format '{{.ID}} {{.CurrentState}}' "$service" | sed -n '1p')
+    case "$service" in
+      *_redis-init) [[ $task == *" Complete "* ]] || return 1 ;;
+      *) [[ $task == *" Running "* ]] || return 1 ;;
+    esac
+    printf '%s %s\n' "$service" "${task%% *}"
+  done
+}
+snapshot > "$evidence/before"
+```
+
+Wait for the authorized release to finish successfully before continuing in the same shell.
+
+```bash
+snapshot > "$evidence/after"
+test -s "$evidence/before"
+diff -u <(cut -d' ' -f1 "$evidence/before") <(cut -d' ' -f1 "$evidence/after")
+changed=$(paste "$evidence/before" "$evidence/after" | awk '$2 != $4 {print $1}')
+printf 'Replaced services [%s]\n' "$changed"
+test "$changed" = "${stack}_auth-service"
+```
+
+For PrintScript expect `${stack}_printscript-service`. For an identical redeployment use `test -z "$changed"`. Check the requested digest via `sudo docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "${stack}_auth-service"`. Investigate any unexpected replacements with `docker service ps` and health history before promotion. Service version counters and update timestamps alone do not show task replacement.
+
 ## Data protection and recovery
 
 Existing volumes and database role passwords survive updates. Keep backups and secret revisions and check schema compatibility. Treat old database example values as public. Rotate reused values together with their real database roles in an authorized maintenance window. Swarm can roll back an individual service. An external smoke failure blocks promotion without reversing database migrations or rolling back the entire stack. Follow the [recovery procedure](REMAINING-ACTIONS.md) for a reviewed previous manifest and the same approval gates.

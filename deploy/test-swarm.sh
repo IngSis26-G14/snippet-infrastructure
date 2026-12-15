@@ -10,6 +10,16 @@ docker swarm init --advertise-addr "$(hostname -I | cut -d' ' -f1)" >/dev/null
 for key in auth_password snippet_password service_key nr_apm nr_log; do
   printf 'fixture' | docker secret create "dev_${key}_1" - >/dev/null
 done
+for key in nr_apm nr_log; do
+  printf 'rotated-fixture' | docker secret create "dev_${key}_2" - >/dev/null
+done
+
+# Exercise file edits on a private copy of the public stack inputs.
+work=$(mktemp -d)
+mkdir "$work/deploy"
+cp deploy/prepare.py deploy/manifest.json "$work/deploy/"
+cp -R stack.yml nginx observability "$work/"
+cd "$work"
 
 export DEPLOY_ENV=dev DOMAIN=dev.example.org SECRET_REVISION=1
 export NR_ACCOUNT=123 NR_REVISION=1 NR_REGION=us
@@ -69,7 +79,7 @@ rollout() {
     [[ -z $state || $state == completed ]] || { echo "$service update $state"; return 1; }
     id=$(docker service ps --no-trunc --filter desired-state=running \
       --format '{{.ID}} {{.CurrentState}}' "${stack}_$service")
-    [[ $id =~ ^[a-z0-9]+\ Running\  && $id != *$'\n'* ]] || { echo "$service unhealthy"; return 1; }
+    [[ $id == *" Running "* && $id != *$'\n'* ]] || { echo "$service unhealthy"; return 1; }
     id=${id%% *}
     echo "$RELEASE_ID $service $id"
     if [[ ${previous[$service]:-} != "$id" ]]; then changed+=("$service"); fi
@@ -79,13 +89,21 @@ rollout() {
   [[ ${changed[*]} == "$*" ]]
 }
 
+check_image() {
+  local current
+  current=$(docker service inspect --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "${stack}_$1")
+  [[ ${current##*@} == "${2##*@}" ]]
+}
+
 rollout baseline "${services[@]}"
 original_config=$(docker config inspect --format '{{.ID}}' "$AUTH_SETTINGS_CONFIG")
 rollout identical
 export AUTH_IMAGE="${original_auth%@*}@$CHANGE"
 rollout auth-only auth-service
+check_image auth-service "$NEXT"
 export PRINTSCRIPT_IMAGE="${original_engine%@*}@$CHANGE"
 rollout printscript-only printscript-service
+check_image printscript-service "$NEXT"
 export AUTH0_CLIENT_ID=updated
 rollout settings-only ui
 [[ $(docker config inspect --format '{{.ID}}' "$AUTH_SETTINGS_CONFIG") != "$original_config" ]]
@@ -94,4 +112,15 @@ rollout settings-rollback ui
 [[ $(docker service inspect --format '{{(index .Spec.TaskTemplate.ContainerSpec.Configs 0).ConfigID}}' "${stack}_ui") == "$original_config" ]]
 export PRINTSCRIPT_IMAGE=$original_engine AUTH_IMAGE=$original_auth
 rollout image-rollback printscript-service auth-service
+check_image auth-service "$BASE"
+check_image printscript-service "$BASE"
+cp observability/logback.xml original.xml
+printf '\n<!-- fixture -->\n' >> observability/logback.xml
+rollout shared-logback printscript-service auth-service snippet-service
+mv original.xml observability/logback.xml
+rollout logback-rollback printscript-service auth-service snippet-service
+export NR_REVISION=2
+rollout telemetry-rotation printscript-service auth-service snippet-service log-forwarder
+export NR_REVISION=1
+rollout telemetry-rollback printscript-service auth-service snippet-service log-forwarder
 rollout unchanged-after-rollback
